@@ -44,8 +44,9 @@ local f = io.open("dq3_actions.txt"); local actions = f:read("*a"); f:close()
 check("dq3_actions.txt écrit", actions:find("[personnage 20]", 1, true) and actions:find("[personnage 23]", 1, true))
 check("pas de sonde par défaut", not actions:find("# unit", 1, true))
 write("dq3_probe.txt", "")
-run(20, { 1 }); f = io.open("dq3_actions.txt"); actions = f:read("*a"); f:close()
+run(20, { 1, 2 }); f = io.open("dq3_actions.txt"); actions = f:read("*a"); f:close()
 check("sonde activée par dq3_probe.txt", actions:find("# unit {hp=5}", 1, true) and actions:find("# party {name=x}", 1, true))
+check("sonde : actions bloquées listées", actions:find("# bloqué MAGIC_ATTACK_MAGIC_MERA", 1, true))
 
 local io_real = io; io = nil
 run(20, { 1, 2 }); check("sans io : ne plante pas, tout gardé", kept(m, 20) == "BAGI,MERA")

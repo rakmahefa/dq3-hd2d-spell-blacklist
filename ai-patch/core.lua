@@ -60,7 +60,7 @@ local function dq3bl_describe(v)
   return "{" .. table.concat(out, ", ") .. "}"
 end
 
-local function dq3bl_record(iChar, ids)
+local function dq3bl_record(iChar, ids, blocked)
   pcall(function()
     local probe = false
     local pf = io.open(DQ3BL_PROBE_FILE, "r")
@@ -73,6 +73,9 @@ local function dq3bl_record(iChar, ids)
       lines[#lines + 1] = id
     end
     if probe then
+      for _, id in ipairs(blocked or {}) do
+        lines[#lines + 1] = "# bloqué " .. id
+      end
       pcall(function()
         lines[#lines + 1] = "# unit " .. dq3bl_describe(GetBattleUnitParam(iChar))
       end)

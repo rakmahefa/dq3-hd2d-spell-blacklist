@@ -2,14 +2,22 @@
 -- (pâle = bloqué). Fichiers lus dans Game/Binaries/Win64 :
 --   dq3_blacklist.txt : lignes avant tout [N] = tous les personnages ; [N] = personnage en position N du groupe
 --   dq3_noms.txt      : Nom affiché=ID1,ID2
--- F9 : écrit dans UE4SS.log le détail du menu (diagnostic)
+-- F9 : écrit le détail du menu dans dq3_mod.log (diagnostic ; fait aussi automatiquement à l'ouverture de la liste)
 
 local LIST_FILE, NAMES_FILE = "dq3_blacklist.txt", "dq3_noms.txt"
 local FADED, NORMAL = 0.35, 1.0   -- opacité d'un sort bloqué / autorisé
 local ITEM = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListMagicSkill%.WidgetTree%.(%d%d)%.WidgetTree%."
 local TOP = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListTop%.WidgetTree%.(%d%d)%.WidgetTree%.([%w_]+)$"
 
-local function log(msg) print("[DQ3BL] " .. msg .. "\n") end
+local LOG_FILE = "dq3_mod.log"   -- journal propre au mod (écrit tout de suite, indépendant de UE4SS.log)
+
+local function log(msg)
+    print("[DQ3BL] " .. msg .. "\n")
+    pcall(function()
+        local f = io.open(LOG_FILE, "a")
+        if f then f:write(os.date("%H:%M:%S ") .. msg .. "\n"); f:close() end
+    end)
+end
 
 local function readLines(path)
     local lines = {}
@@ -144,32 +152,72 @@ end
 local currentSlot
 
 -- Personnage dont le menu est ouvert : ligne de ListTop dont un curseur est visible.
--- Le dernier personnage vu est conservé tant que le menu reste ouvert.
+-- Un seul curseur visible = personnage sûr. Plusieurs = ambigu : on refuse de deviner.
+-- Aucun = on garde le dernier personnage vu tant que le menu reste ouvert.
+local ambiguousShown = false
 local function detectSlot()
+    local seen, count = {}, 0
     for _, img in ipairs(FindAllOf("Image") or {}) do
         pcall(function()
             local _, nn, child = img:GetFullName():match(TOP)
             if nn and child:find("ursor", 1, true) then
                 local v = img:GetVisibility()
-                if v ~= 1 and v ~= 2 then
-                    local slot = tonumber(nn) + 1
-                    if slot ~= currentSlot then
-                        currentSlot = slot
-                        log("Personnage détecté : " .. slot)
-                    end
-                end
+                if v ~= 1 and v ~= 2 and not seen[nn] then seen[nn] = true; count = count + 1 end
             end
         end)
     end
+    if count == 1 then
+        local only = next(seen)
+        local slot = tonumber(only) + 1
+        ambiguousShown = false
+        if slot ~= currentSlot then
+            currentSlot = slot
+            log("Personnage détecté : " .. slot)
+        end
+    elseif count > 1 then
+        if not ambiguousShown then
+            ambiguousShown = true
+            log("Détection ambiguë (" .. count .. " curseurs visibles) : personnage inconnu, rien ne sera écrit. Envoie dq3_mod.log.")
+        end
+        currentSlot = nil
+    end
+end
+
+-- Diagnostic : tout ce qui n'est pas une ligne de la liste des sorts, avec visibilité et opacité
+local function dumpMenu(why)
+    log("===== DIAGNOSTIC (" .. why .. ") personnage détecté : " .. tostring(currentSlot) .. " =====")
+    for _, w in ipairs(FindAllOf("Widget") or {}) do
+        pcall(function()
+            local full = w:GetFullName()
+            if full:find("WB_FieldMagic_Root_C", 1, true)
+                and not full:find("ListMagicSkill%.WidgetTree%.%d%d%.WidgetTree%.") then
+                local line = full:gsub("/Engine/Transient%.[^%.]+%.", ""):gsub("WB_FieldMagic_Root_C_%d+%.WidgetTree%.", "")
+                pcall(function() line = line .. " | vis=" .. tostring(w:GetVisibility()) end)
+                pcall(function() line = line .. " op=" .. tostring(w:GetRenderOpacity()) end)
+                if w:GetClass():GetFullName():find("Text", 1, true) then
+                    pcall(function() line = line .. " texte=" .. w:GetText():ToString() end)
+                end
+                log(line)
+            end
+        end)
+    end
+    for i, l in ipairs(readLines(LIST_FILE)) do if i <= 40 then log("  [" .. LIST_FILE .. "] " .. l) end end
+    log("===== FIN DIAGNOSTIC =====")
 end
 
 local painted, errorShown = {}, false
 
+local listWasOpen = false
+
 local function paint()
-    if not menuVisible() then currentSlot = nil return end
+    if not menuVisible() then currentSlot = nil; listWasOpen = false return end
     detectSlot()
     local blocked, names = blockedFor(currentSlot), readNames()
-    for key, item in pairs(visibleItems()) do
+    local items = visibleItems()
+    local open = next(items) ~= nil
+    if open and not listWasOpen then dumpMenu("ouverture de la liste") end
+    listWasOpen = open
+    for key, item in pairs(items) do
         if currentSlot and isBlocked(blocked, names[item.name]) then
             item.row:SetRenderOpacity(FADED)
             painted[key] = true
@@ -200,23 +248,7 @@ local function onY()
 end
 
 RegisterKeyBind(Key.F9, function()
-    ExecuteInGameThread(function()
-        log("===== DIAGNOSTIC (personnage détecté : " .. tostring(currentSlot) .. ") =====")
-        for _, w in ipairs(FindAllOf("Widget") or {}) do
-            pcall(function()
-                local full = w:GetFullName()
-                if full:find("WB_FieldMagic_Root_C", 1, true) and full:find("ListTop", 1, true) then
-                    local line = full:gsub("/Engine/Transient%.[^%.]+%.", "")
-                    pcall(function() line = line .. " | vis=" .. tostring(w:GetVisibility()) end)
-                    if w:GetClass():GetFullName():find("Text", 1, true) then
-                        pcall(function() line = line .. " texte=" .. w:GetText():ToString() end)
-                    end
-                    log(line)
-                end
-            end)
-        end
-        log("===== FIN =====")
-    end)
+    ExecuteInGameThread(function() dumpMenu("F9") end)
 end)
 
 local Y = { KeyName = FName("Gamepad_FaceButton_Top") }
@@ -252,4 +284,4 @@ LoopAsync(60, function()
     return false
 end)
 
-log("Chargé. Y dans la liste des sorts = bloquer / débloquer pour ce personnage.")
+log("Chargé (journal : " .. LOG_FILE .. "). Y dans la liste des sorts = bloquer / débloquer pour ce personnage.")

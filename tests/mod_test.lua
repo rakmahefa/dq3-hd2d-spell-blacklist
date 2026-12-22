@@ -16,7 +16,7 @@ for slot, name in pairs({ ["00"] = "Premiers secours", ["02"] = "Tornade" }) do
 end
 for i = 0, 3 do
   images[#images + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemCursor" end,
-    GetVisibility = function() return (state.topCursor == i + 1) and 3 or 2 end }
+    GetVisibility = function() return (state.allTop or state.topCursor == i + 1) and 3 or 2 end }
 end
 FindAllOf = function(c)
   if c == "Image" then return images elseif c == "GopTextBlock" then return texts
@@ -56,4 +56,10 @@ state.menu = false; run(6); state.opacity = {}
 state.menu = true; state.topCursor = 0; run(2)
 local before = file(); press()
 check("personnage non détecté : rien n'est écrit", file() == before)
+-- plusieurs curseurs visibles : ambigu, on n'écrit rien
+state.menu = false; run(6); state.menu = true; state.topCursor = 0; state.allTop = true; run(6)
+before = file(); state.cursor = "00"; press()
+check("curseurs multiples : personnage refusé, rien d'écrit", file() == before)
+local lf = io.open("dq3_mod.log"); local lt = lf and lf:read("*a") or ""; if lf then lf:close() end
+check("dq3_mod.log écrit (détection ambiguë signalée)", lt:find("ambiguë", 1, true) ~= nil and lt:find("DIAGNOSTIC", 1, true) ~= nil)
 os.exit(fails == 0 and 0 or 1)

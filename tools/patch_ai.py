@@ -12,15 +12,17 @@ OLD = '''function BS_PLAYER_AI_INIT(iChar, actionIndexTable)
 NEW = '''function BS_PLAYER_AI_INIT(iChar, actionIndexTable)
   local actionDataList = {}
   local blacklist = dq3bl_read()
-  local ids = {}
+  local ids, blocked = {}, {}
   for index, value in ipairs(actionIndexTable) do
     local id = tostring(GetBattleActionIdFromIndex(value))
     table.insert(ids, id)
-    if not dq3bl_isBlocked(blacklist, iChar, id) then
+    if dq3bl_isBlocked(blacklist, iChar, id) then
+      table.insert(blocked, id)
+    else
       table.insert(actionDataList, ActionData.new(iChar, value))
     end
   end
-  dq3bl_record(iChar, ids)
+  dq3bl_record(iChar, ids, blocked)
 '''
 src, dst = sys.argv[1:3]
 core = (pathlib.Path(__file__).resolve().parent.parent / "ai-patch" / "core.lua").read_text()
