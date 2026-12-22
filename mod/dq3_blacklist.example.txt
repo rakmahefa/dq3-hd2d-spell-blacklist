@@ -1,0 +1,5 @@
+# Sorts interdits au combat automatique : un identifiant par ligne.
+# Le mod UE4SS (touche Y dans la liste des sorts) modifie ce fichier lui-même.
+# Copier en dq3_blacklist.txt dans Game/Binaries/Win64.
+MAGIC_ATTACK_MAGIC_BAGI            # Tornade
+# MAGIC_ATTACK_MAGIC_MERA          # Frizz

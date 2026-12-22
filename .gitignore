@@ -1,0 +1,8 @@
+# Aucun fichier du jeu dans ce dépôt
+*.pak
+*.lub
+*.uasset
+*.uexp
+*.log
+work/
+dq3-*/
