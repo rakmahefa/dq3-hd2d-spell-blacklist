@@ -161,8 +161,13 @@ local function detectSlot()
         pcall(function()
             local _, nn, child = img:GetFullName():match(TOP)
             if nn and child:find("ursor", 1, true) then
+                -- les lignes inutilisées de ListTop (04 à 06) sont masquées mais leurs curseurs
+                -- se déclarent « visibles » : on exige que la ligne elle-même soit affichée
+                local row = img:GetOuter():GetOuter()
                 local v = img:GetVisibility()
-                if v ~= 1 and v ~= 2 and not seen[nn] then seen[nn] = true; count = count + 1 end
+                if row:IsVisible() and v ~= 1 and v ~= 2 and not seen[nn] then
+                    seen[nn] = true; count = count + 1
+                end
             end
         end)
     end

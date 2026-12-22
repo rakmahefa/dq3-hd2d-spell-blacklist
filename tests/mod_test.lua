@@ -14,10 +14,16 @@ for slot, name in pairs({ ["00"] = "Premiers secours", ["02"] = "Tornade" }) do
   images[#images + 1] = { GetFullName = function() return P .. "ListMagicSkill.WidgetTree." .. slot .. ".WidgetTree.ItemCursor" end,
     GetVisibility = function() return state.cursor == slot and 3 or 2 end }
 end
-for i = 0, 3 do
+-- ListTop réel : 7 lignes, seules 00 à 03 sont affichées ; les curseurs des lignes masquées disent « visible » (0)
+for i = 0, 6 do
+  local topRow = w({ IsVisible = function() return i <= 3 end })
   images[#images + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemCursor" end,
-    GetVisibility = function() return (state.allTop or state.topCursor == i + 1) and 3 or 2 end }
+    GetOuter = function() return tree(topRow) end,
+    GetVisibility = function() if i > 3 then return 0 end; return (state.allTop or state.topCursor == i + 1) and 3 or 2 end }
 end
+-- curseur « sans focus » de la ligne 00 : même sens (personnage choisi, liste des sorts active)
+images[#images + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.00.WidgetTree.ItemCursorNF" end,
+  GetOuter = function() return tree(w({})) end, GetVisibility = function() return state.nf and 3 or 2 end }
 FindAllOf = function(c)
   if c == "Image" then return images elseif c == "GopTextBlock" then return texts
   elseif c == "WB_FieldMagic_Root_C" then return { menu } else return {} end
@@ -62,4 +68,8 @@ before = file(); state.cursor = "00"; press()
 check("curseurs multiples : personnage refusé, rien d'écrit", file() == before)
 local lf = io.open("dq3_mod.log"); local lt = lf and lf:read("*a") or ""; if lf then lf:close() end
 check("dq3_mod.log écrit (détection ambiguë signalée)", lt:find("ambiguë", 1, true) ~= nil and lt:find("DIAGNOSTIC", 1, true) ~= nil)
+-- curseur sans focus (liste des sorts active) : le personnage reste détecté
+state.allTop = false; state.menu = false; run(6); state.menu = true; state.topCursor = 0; state.nf = true; run(6)
+state.cursor = "00"; press()
+check("curseur NF de la ligne 00 : personnage 1 détecté, section [1] écrite", file():find("%[1%]\nMAGIC_RECOVER_MAGIC_HOIMI") ~= nil)
 os.exit(fails == 0 and 0 or 1)
