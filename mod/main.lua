@@ -11,6 +11,13 @@ local TOP = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListTop%.WidgetTree%.(%d%d)
 
 local LOG_FILE = "dq3_mod.log"   -- journal propre au mod (écrit tout de suite, indépendant de UE4SS.log)
 
+-- Ligne d'aide affichée sous la description du sort (fenêtre du bas).
+-- dq3_hint.txt (facultatif) : ligne 1 = texte, ligne 2 = nom du style de texte riche (ex. Yellow)
+local HINT_FILE = "dq3_hint.txt"
+local HINT_DEFAULT = "Appuyez sur Y pour bloquer / débloquer ce sort en combat automatique"
+local HINT_STYLE_DEFAULT = nil
+local DESC = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.WindowSub%.WidgetTree%.ItemText$"
+
 local function log(msg)
     print("[DQ3BL] " .. msg .. "\n")
     pcall(function()
@@ -210,18 +217,90 @@ local function dumpMenu(why)
     log("===== FIN DIAGNOSTIC =====")
 end
 
+
+-- ===== Ligne d'aide dans la fenêtre de description =====
+local function readHint()
+    local lines = readLines(HINT_FILE)
+    local text = (lines[1] and lines[1]:match("%S")) and lines[1] or HINT_DEFAULT
+    local style = lines[2] and lines[2]:match("^%s*([%w_%-]+)%s*$") or HINT_STYLE_DEFAULT
+    return text, style
+end
+
+local descWidget, listActive, hintLogged, hintDisabled = nil, false, false, false
+local menuOpenState, hintApplied = false, false
+
+local function findDescription()
+    if descWidget then
+        local ok, valid = pcall(function() return descWidget:IsValid() end)
+        if ok and valid then return descWidget end
+    end
+    descWidget = nil
+    for _, w in ipairs(FindAllOf("NicolaRichTextBlock") or {}) do
+        local ok, full = pcall(function() return w:GetFullName() end)
+        if ok and full:match(DESC) then descWidget = w; break end
+    end
+    return descWidget
+end
+
+-- Ajoute la ligne d'aide quand la liste des sorts a le focus, la retire sinon.
+local function updateHint()
+    if hintDisabled then return end
+    if not menuOpenState and not hintApplied then return end   -- rien à faire hors du menu
+    if not FText then
+        hintDisabled = true
+        log("FText indisponible : la ligne d'aide est désactivée.")
+        return
+    end
+    local w = findDescription()
+    if not w then return end
+    local text, style = readHint()
+    local markup = style and ("<" .. style .. ">" .. text .. "</>") or text
+    local cur = w:GetText():ToString()
+    local at = cur:find("\n" .. markup, 1, true)
+    if listActive then
+        -- texte vide ou valeur de remplissage (« aaaa ») : pas de vraie description à compléter
+        if at or cur == "" or cur:match("^[a%s]*$") then return end
+        w:SetText(FText(cur .. "\n" .. markup))
+        hintApplied = true
+        if not hintLogged then
+            hintLogged = true
+            log("Ligne d'aide ajoutée" .. (style and (" (style " .. style .. ")") or "") .. " : " .. text)
+        end
+    elseif at then
+        w:SetText(FText(cur:sub(1, at - 1)))
+        hintApplied = false
+    elseif not menuOpenState then
+        hintApplied = false
+    end
+end
+
+local function cursorOnList(items)
+    for _, img in ipairs(FindAllOf("Image") or {}) do
+        local ok, hit = pcall(function()
+            local root, slot = img:GetFullName():match(ITEM .. "ItemCursor$")
+            if not (root and items[root .. "/" .. slot]) then return false end
+            local v = img:GetVisibility()
+            return v ~= 1 and v ~= 2
+        end)
+        if ok and hit then return true end
+    end
+    return false
+end
+
 local painted, errorShown = {}, false
 
 local listWasOpen = false
 
 local function paint()
-    if not menuVisible() then currentSlot = nil; listWasOpen = false return end
+    menuOpenState = menuVisible()
+    if not menuOpenState then currentSlot = nil; listWasOpen = false; listActive = false; updateHint() return end
     detectSlot()
     local blocked, names = blockedFor(currentSlot), readNames()
     local items = visibleItems()
     local open = next(items) ~= nil
     if open and not listWasOpen then dumpMenu("ouverture de la liste") end
     listWasOpen = open
+    listActive = open and cursorOnList(items)
     for key, item in pairs(items) do
         if currentSlot and isBlocked(blocked, names[item.name]) then
             item.row:SetRenderOpacity(FADED)
@@ -273,6 +352,7 @@ local function tick()
         onY()
     end
     if pressed or ticks % 5 == 0 then paint() end
+    if ticks % 2 == 0 then updateHint() end
 end
 
 LoopAsync(60, function()

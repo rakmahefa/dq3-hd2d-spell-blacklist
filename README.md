@@ -2,7 +2,8 @@
 
 Mod pour **Dragon Quest III HD-2D Remake** (PC, testé sous Linux/Wine) : on choisit, depuis la liste des sorts et aptitudes, ceux que l'IA ne doit **jamais** lancer en combat automatique (équivalent de la fonction de DQ I & II HD-2D). Utilisable à la main toujours.
 
-- **Y** (manette) dans la liste des sorts hors combat : bloque ou débloque le sort sous le curseur. Un sort bloqué apparaît **pâle**.
+- **Y** (manette) dans la liste des sorts hors combat : bloque ou débloque le sort sous le curseur (sorts **et** aptitudes). Un sort bloqué apparaît **pâle**.
+- Une **ligne d'aide** est ajoutée sous la description du sort quand la liste a le focus. Réglable avec `dq3_hint.txt` (ligne 1 : texte ; ligne 2 : nom d'un style de texte riche du jeu, ex. pour la couleur ; absent = texte simple).
 - Le blocage est **par personnage** (position dans le groupe), avec des lignes « tous » possibles.
 - Version du jeu testée : `DQIIIHD2DRemake.exe` SHA-256 `8d87e1134cbca4a4fb6d1535cba792afbd6de040851d5b208a08346dc59bff9e`.
 

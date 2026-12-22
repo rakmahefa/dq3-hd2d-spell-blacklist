@@ -24,9 +24,15 @@ end
 -- curseur « sans focus » de la ligne 00 : même sens (personnage choisi, liste des sorts active)
 images[#images + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.00.WidgetTree.ItemCursorNF" end,
   GetOuter = function() return tree(w({})) end, GetVisibility = function() return state.nf and 3 or 2 end }
+state.desc = "Soigne un allié."
+local descW = { IsValid = function() return true end,
+  GetFullName = function() return P .. "WindowSub.WidgetTree.ItemText" end,
+  GetText = function() return { ToString = function() return state.desc end } end,
+  SetText = function(_, t) state.desc = t.text end }
+FText = function(s) return { text = s } end
 FindAllOf = function(c)
   if c == "Image" then return images elseif c == "GopTextBlock" then return texts
-  elseif c == "WB_FieldMagic_Root_C" then return { menu } else return {} end
+  elseif c == "WB_FieldMagic_Root_C" then return { menu } elseif c == "NicolaRichTextBlock" then return { descW } else return {} end
 end
 FindFirstOf = function() return { IsValid = function() return true end, IsInputKeyDown = function() return state.down end } end
 FName = function(s) return s end; ExecuteInGameThread = function(f) f() end
@@ -72,4 +78,26 @@ check("dq3_mod.log écrit (détection ambiguë signalée)", lt:find("ambiguë", 
 state.allTop = false; state.menu = false; run(6); state.menu = true; state.topCursor = 0; state.nf = true; run(6)
 state.cursor = "00"; press()
 check("curseur NF de la ligne 00 : personnage 1 détecté, section [1] écrite", file():find("%[1%]\nMAGIC_RECOVER_MAGIC_HOIMI") ~= nil)
+-- ===== ligne d'aide dans la description =====
+os.remove("dq3_hint.txt")
+local HINT = "Appuyez sur Y pour bloquer / débloquer ce sort en combat automatique"
+state.allTop = false; state.nf = false; state.menu = true; state.topCursor = 1; state.cursor = "00"; run(10)
+check("aide ajoutée sous la description", state.desc == "Soigne un allié.\n" .. HINT)
+run(10); check("aide non dupliquée", state.desc == "Soigne un allié.\n" .. HINT)
+state.desc = "Autre description."; run(4)
+check("le jeu réécrit la description : l'aide revient", state.desc == "Autre description.\n" .. HINT)
+state.cursor = "none"; run(10)
+check("liste sans focus : aide retirée, description d'origine rendue", state.desc == "Autre description.")
+state.desc = "aaaaaaaaa\r\na\r\na"; state.cursor = "00"; run(10)
+check("texte de remplissage : jamais modifié", state.desc == "aaaaaaaaa\r\na\r\na")
+local hf = io.open("dq3_hint.txt", "w"); hf:write("Y = bloquer\nYellow\n"); hf:close()
+state.desc = "Une description."; run(10)
+check("dq3_hint.txt : texte et style personnalisés", state.desc == "Une description.\n<Yellow>Y = bloquer</>")
+state.menu = false; run(10)
+check("menu fermé : aide retirée", not state.desc:find("Y = bloquer", 1, true))
+os.remove("dq3_hint.txt")
+state.menu = true; state.desc = "Sans FText."; FText = nil; run(10)
+check("FText indisponible : description intacte, pas de plantage", state.desc == "Sans FText.")
+local lf2 = io.open("dq3_mod.log"); local lt2 = lf2:read("*a"); lf2:close()
+check("FText indisponible : signalé dans dq3_mod.log", lt2:find("FText indisponible", 1, true) ~= nil and not lt2:find("Erreur :", 1, true))
 os.exit(fails == 0 and 0 or 1)
