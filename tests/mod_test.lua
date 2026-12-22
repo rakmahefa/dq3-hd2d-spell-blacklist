@@ -15,8 +15,12 @@ for slot, name in pairs({ ["00"] = "Premiers secours", ["02"] = "Tornade" }) do
     GetVisibility = function() return state.cursor == slot and 3 or 2 end }
 end
 -- ListTop réel : 7 lignes, seules 00 à 03 sont affichées ; les curseurs des lignes masquées disent « visible » (0)
+state.names = { "N~", "Freya", "Jiji", "Eleanor" }
 for i = 0, 6 do
   local topRow = w({ IsVisible = function() return i <= 3 end })
+  texts[#texts + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemText" end,
+    GetOuter = function() return tree(topRow) end,
+    GetText = function() return { ToString = function() return state.names[i + 1] or "どうぐぶくろ" end } end }
   images[#images + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemCursor" end,
     GetOuter = function() return tree(topRow) end,
     GetVisibility = function() if i > 3 then return 0 end; return (state.allTop or state.topCursor == i + 1) and 3 or 2 end }
@@ -52,16 +56,16 @@ os.remove("dq3_blacklist.txt")
 run(6)
 state.topCursor = 2; run(6)
 state.cursor = "02"; press()
-check("Y sur Tornade (perso 2) : section [2] avec les 2 identifiants",
-  file():find("%[2%]\nMAGIC_ATTACK_MAGIC_BAGI   # Tornade\nMAGIC_MONSTER_SKILL_BR_GROUP_BAGI") ~= nil)
+check("Y sur Tornade (perso 2 = Freya) : section [Freya] avec les 2 identifiants",
+  file():find("%[Freya%]\nMAGIC_ATTACK_MAGIC_BAGI   # Tornade\nMAGIC_MONSTER_SKILL_BR_GROUP_BAGI") ~= nil)
 run(6); check("ligne pâle pour le perso 2", state.opacity["02"] == 0.35)
 state.topCursor = 3; run(6)
 check("perso 3 : la ligne redevient normale (autre personnage)", state.opacity["02"] == 1.0)
 state.cursor = "00"; press()
-check("Y sur Premiers secours (perso 3) : section [3] créée", file():find("%[3%]\nMAGIC_RECOVER_MAGIC_HOIMI") ~= nil)
+check("Y sur Premiers secours (perso 3 = Jiji) : section [Jiji] créée", file():find("%[Jiji%]\nMAGIC_RECOVER_MAGIC_HOIMI") ~= nil)
 state.topCursor = 2; run(6); state.cursor = "02"; press()
-check("Y à nouveau (perso 2) : débloqué, section [3] intacte",
-  not file():find("BAGI") and file():find("%[3%]\nMAGIC_RECOVER_MAGIC_HOIMI") ~= nil)
+check("Y à nouveau (perso 2) : débloqué, section [Jiji] intacte",
+  not file():find("BAGI") and file():find("%[Jiji%]\nMAGIC_RECOVER_MAGIC_HOIMI") ~= nil)
 write("MAGIC_ATTACK_MAGIC_BAGI   # ancien format\n"); run(6); press()
 check("ligne globale ancienne : Y débloque pour tous", not file():find("BAGI"))
 state.menu = false; run(6); state.opacity = {}
@@ -77,7 +81,24 @@ check("dq3_mod.log écrit (détection ambiguë signalée)", lt:find("ambiguë", 
 -- curseur sans focus (liste des sorts active) : le personnage reste détecté
 state.allTop = false; state.menu = false; run(6); state.menu = true; state.topCursor = 0; state.nf = true; run(6)
 state.cursor = "00"; press()
-check("curseur NF de la ligne 00 : personnage 1 détecté, section [1] écrite", file():find("%[1%]\nMAGIC_RECOVER_MAGIC_HOIMI") ~= nil)
+check("curseur NF de la ligne 00 : personnage 1 détecté, section [N~] écrite", file():find("%[N~%]\nMAGIC_RECOVER_MAGIC_HOIMI") ~= nil)
+-- ===== identité par nom =====
+os.remove("dq3_blacklist.txt"); state.nf = false; state.topCursor = 2; state.cursor = "02"; run(6); press()
+check("nom : Freya bloquée par nom", file():find("^%[Freya%]\nMAGIC_ATTACK_MAGIC_BAGI") ~= nil)
+state.names = { "Freya", "N~", "Jiji", "Eleanor" }; run(6)                 -- le joueur change l'ordre : Freya passe en position 1
+state.topCursor = 1; run(6)
+check("ordre du groupe changé : Freya (position 1) est pâle, N~ (position 2) ne l'est pas", state.opacity["02"] == 0.35)
+state.topCursor = 2; run(6)
+check("ordre du groupe changé : N~ (position 2) n'hérite pas du blocage de Freya", state.opacity["02"] == 1.0)
+state.names = { "N~", "Freya", "Jiji", "Eleanor" }
+write("[2]\nMAGIC_ATTACK_MAGIC_BAGI   # ancien format par position\n"); state.topCursor = 2; run(6); press()
+check("ancienne section [2] : Y la débloque (pas de doublon)", not file():find("BAGI"))
+state.names = { "N~", "Freya", "Freya", "Eleanor" }; os.remove("dq3_blacklist.txt"); state.topCursor = 2; run(6); press()
+check("homonymes : section par position [2]", file():find("^%[2%]\nMAGIC_ATTACK_MAGIC_BAGI") ~= nil)
+state.names = { "N~", "A]B", "Jiji", "Eleanor" }; os.remove("dq3_blacklist.txt"); state.topCursor = 2; run(6); press()
+check("nom avec crochet : section par position [2]", file():find("^%[2%]\nMAGIC_ATTACK_MAGIC_BAGI") ~= nil)
+state.names = { "N~", "Freya", "Jiji", "Eleanor" }; os.remove("dq3_blacklist.txt"); state.opacity = {}
+
 -- ===== ligne d'aide dans la description =====
 os.remove("dq3_hint.txt")
 local HINT = "Appuyez sur Y pour bloquer / débloquer ce sort en combat automatique"

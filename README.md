@@ -4,7 +4,7 @@ Mod pour **Dragon Quest III HD-2D Remake** (PC, testé sous Linux/Wine) : on cho
 
 - **Y** (manette) dans la liste des sorts hors combat : bloque ou débloque le sort sous le curseur (sorts **et** aptitudes). Un sort bloqué apparaît **pâle**.
 - Une **ligne d'aide** clignote sous la description du sort quand la liste a le focus (jaune / orange brûlé). Le pak recolore les lignes `i` (jaune) et `b` (orange brûlé) de la table de styles `RichTextStyleFieldItem` (en place, taille inchangée ; attention : tout autre texte du menu qui utilise `<b>` devient orange). Réglable avec `dq3_hint.txt` (voir `mod/dq3_hint.txt.example`) : texte, style principal (`i`), style alterné (`b`, `-` = pas de clignotement), durée d'une phase en ms (600). `RICHTEXT=0` désactive la recoloration à la construction.
-- Le blocage est **par personnage** (position dans le groupe), avec des lignes « tous » possibles.
+- Le blocage est **par personnage** (par son nom ; position en repli), avec des lignes « tous » possibles.
 - Version du jeu testée : `DQIIIHD2DRemake.exe` SHA-256 `8d87e1134cbca4a4fb6d1535cba792afbd6de040851d5b208a08346dc59bff9e`.
 
 ## Comment ça marche
@@ -17,12 +17,16 @@ Mod pour **Dragon Quest III HD-2D Remake** (PC, testé sous Linux/Wine) : on cho
 ## Format de `dq3_blacklist.txt`
 
 ```
-MAGIC_ATTACK_MAGIC_MERA     # avant tout [N] : tous les personnages
-[2]                         # personnage en 2e position du groupe
+MAGIC_ATTACK_MAGIC_MERA     # avant tout [..] : tous les personnages
+[Freya]                     # ce personnage, quelle que soit sa place dans le groupe
 MAGIC_ATTACK_MAGIC_BAGI
+[2]                         # position 2 du groupe (ancien format, ou homonymes)
+MAGIC_SUPPORT_MAGIC_RARIHO
 ```
 
-`Y` agit sur le personnage dont le menu est ouvert. Une ligne « tous les personnages » (ancien format) se débloque pour tous avec `Y`. La position suit l'ordre du groupe (menu et combat) : si tu changes l'ordre, la liste suit la position, pas le personnage.
+`Y` agit sur le personnage dont le menu est ouvert et écrit une section **à son nom** (celui affiché dans la liste du haut du menu). Si deux personnages portent le même nom, ou si le nom contient un crochet, c'est la position qui est utilisée. Les anciennes sections `[N]` restent valables ; `Y` les retire si besoin. Une ligne « tous les personnages » se débloque pour tous avec `Y`.
+
+Côté combat, le nom vient de `GetPartyMemberName(position, UNIT_NAME_NAME)`. Si le jeu ne le fournit pas, le blocage retombe sur la position. Avec un fichier `dq3_probe.txt`, `dq3_actions.txt` indique le nom vu pour chaque personnage (`# nom : …`) et la table du groupe, pour vérifier.
 
 ## Installation
 
@@ -61,7 +65,7 @@ Par défaut, le script d'origine est **enveloppé** (`ai-patch/wrapper.lua`, mod
 
 ## Limites connues
 
-- La détection du personnage dans le menu (liste du haut) est à valider en jeu ; `F9` écrit un diagnostic dans `UE4SS.log`. Si elle échoue, `Y` n'écrit rien.
+- Le nom utilisé côté combat (`GetPartyMemberName`) est à valider en jeu (voir ci-dessus) ; la détection du personnage dans le menu (liste du haut) est validée ; `F9` écrit un diagnostic dans `UE4SS.log`. Si elle échoue, `Y` n'écrit rien.
 - L'enveloppe du script d'origine et le pak V8B de la page web n'ont pas encore été essayés dans le jeu.
 - Couleur : l'appel `SetColorAndOpacity` rendait la ligne invisible ; on utilise donc l'opacité (`SetRenderOpacity`).
 - Langue : les noms de `dq3_noms.txt` suivent la langue choisie à la génération (français ici).

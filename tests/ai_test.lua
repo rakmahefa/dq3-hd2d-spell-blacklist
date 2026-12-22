@@ -7,6 +7,11 @@ IsActionItem = function() return false end
 GetActionEffectType = function() return 0 end
 GetBattleUnitParam = function() return { hp = 5 } end
 GetPartyInfo = function() return { name = "x" } end
+UNIT_NAME_NAME = 1
+local party = { "N~", "Freya", "Jiji", "Éléonore Ça" }
+GetPartyMemberName = function(i, kind) return party[i] end
+GetPartyMemberJob = function(i) return 10 + (i or 0) end
+GetPartyMemberGender = function(i) return 1 end
 GetBattleActionIdFromIndex = function(i) return ids[i] end
 
 local path = assert(arg[1], "module manquant")
@@ -48,6 +53,21 @@ run(20, { 1, 2 }); f = io.open("dq3_actions.txt"); actions = f:read("*a"); f:clo
 check("sonde activée par dq3_probe.txt", actions:find("# unit {hp=5}", 1, true) and actions:find("# party {name=x}", 1, true))
 check("sonde : actions bloquées listées", actions:find("# bloqué MAGIC_ATTACK_MAGIC_MERA", 1, true))
 
+-- ===== sections par nom =====
+write("dq3_blacklist.txt", "[Freya]\r\nMAGIC_ATTACK_MAGIC_MERA\r\n[ Éléonore Ça ]\r\nMAGIC_ATTACK_MAGIC_BAGI\r\n[2]\r\nMAGIC_RECOVER_MAGIC_HOIMI\r\n")
+run(20, { 1, 2, 3, 4 }); check("nom : N~ (pas de section) : rien de bloqué", kept(m, 20) == "BAGI,BAGIMA,HOIMI,MERA")
+run(21, { 1, 2, 3, 4 }); check("nom : [Freya] bloque MERA + [2] (position) bloque HOIMI", kept(m, 21) == "BAGI,BAGIMA")
+run(23, { 1, 2, 3, 4 }); check("nom : [ Éléonore Ça ] (accents, espaces) bloque BAGI", kept(m, 23) == "BAGIMA,HOIMI,MERA")
+party = { "Freya", "N~", "Jiji", "Éléonore Ça" }          -- le joueur change l'ordre du groupe
+run(20, { 1, 2, 3, 4 }); check("ordre du groupe changé : [Freya] la suit en position 1", kept(m, 20) == "BAGI,BAGIMA,HOIMI")
+run(21, { 1, 2, 3, 4 }); check("ordre du groupe changé : N~ en position 2 reste bloqué par [2] seulement", kept(m, 21) == "BAGI,BAGIMA,MERA")
+party = { "N~", "Freya", "Jiji", "Éléonore Ça" }
+local gp = GetPartyMemberName; GetPartyMemberName = nil
+run(21, { 1, 2, 3, 4 }); check("GetPartyMemberName absent : repli sur la position ([2] bloque HOIMI), pas de plantage", kept(m, 21) == "BAGI,BAGIMA,MERA")
+GetPartyMemberName = gp
+write("dq3_probe.txt", ""); run(21, { 1, 2 }); f = io.open("dq3_actions.txt"); actions = f:read("*a"); f:close()
+check("sonde : nom du personnage et table du groupe écrits", actions:find("# nom : Freya", 1, true) and actions:find("# groupe 2 : nom=Freya metier=12 genre=1", 1, true))
+os.remove("dq3_probe.txt")
 local io_real = io; io = nil
 run(20, { 1, 2 }); check("sans io : ne plante pas, tout gardé", kept(m, 20) == "BAGI,MERA")
 io = io_real

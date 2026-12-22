@@ -1,6 +1,6 @@
 -- DQ3Blacklist : Y dans la liste des sorts = bloquer / débloquer pour LE PERSONNAGE dont le menu est ouvert
 -- (pâle = bloqué). Fichiers lus dans Game/Binaries/Win64 :
---   dq3_blacklist.txt : lignes avant tout [N] = tous les personnages ; [N] = personnage en position N du groupe
+--   dq3_blacklist.txt : lignes avant tout [..] = tous ; [Nom] = ce personnage (nom du menu) ; [N] = position N
 --   dq3_noms.txt      : Nom affiché=ID1,ID2
 -- F9 : écrit le détail du menu dans dq3_mod.log (diagnostic ; fait aussi automatiquement à l'ouverture de la liste)
 
@@ -8,6 +8,7 @@ local LIST_FILE, NAMES_FILE = "dq3_blacklist.txt", "dq3_noms.txt"
 local FADED, NORMAL = 0.35, 1.0   -- opacité d'un sort bloqué / autorisé
 local ITEM = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListMagicSkill%.WidgetTree%.(%d%d)%.WidgetTree%."
 local TOP = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListTop%.WidgetTree%.(%d%d)%.WidgetTree%.([%w_]+)$"
+local TOPTEXT = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListTop%.WidgetTree%.(%d%d)%.WidgetTree%.ItemText$"
 
 local LOG_FILE = "dq3_mod.log"   -- journal propre au mod (écrit tout de suite, indépendant de UE4SS.log)
 
@@ -46,13 +47,15 @@ local function writeLines(path, lines)
     return true
 end
 
--- Analyse du fichier : pour chaque ligne, sa section (nil = tous) et son identifiant éventuel
+-- Analyse du fichier : pour chaque ligne, sa section (nil = tous ; nombre = position ; texte = nom du
+-- personnage) et son identifiant éventuel
 local function parse(lines)
     local info, section = {}, nil
     for i, line in ipairs(lines) do
-        local head = line:match("^%s*%[(%d+)%]")
+        local head = line:match("^%s*%[(.-)%]")
         if head then
-            section = tonumber(head)
+            head = head:gsub("^%s+", ""):gsub("%s+$", "")
+            section = head:match("^%d+$") and tonumber(head) or head
             info[i] = { header = section }
         else
             info[i] = { section = section, id = line:match("^%s*([A-Z0-9_]+)") }
@@ -61,10 +64,11 @@ local function parse(lines)
     return info
 end
 
-local function blockedFor(slot)
+-- Clés de section du personnage courant : son nom (s'il est utilisable et unique) et sa position
+local function blockedFor(slot, name)
     local set, lines = {}, readLines(LIST_FILE)
-    for i, e in ipairs(parse(lines)) do
-        if e.id and (e.section == nil or e.section == slot) then set[e.id] = true end
+    for _, e in ipairs(parse(lines)) do
+        if e.id and (e.section == nil or e.section == slot or (name ~= nil and e.section == name)) then set[e.id] = true end
     end
     return set
 end
@@ -89,8 +93,9 @@ local function isBlocked(blocked, ids)
     return false
 end
 
--- Bloque / débloque pour le personnage `slot` (tous les identifiants d'un même nom ensemble)
-local function toggle(slot, ids, name)
+-- Bloque / débloque pour le personnage (tous les identifiants d'un même nom ensemble).
+-- `key` = section à écrire (nom du personnage, ou position à défaut) ; `slot` sert aux anciennes sections [N].
+local function toggle(slot, key, ids, name)
     local mine = {}
     for _, id in ipairs(ids) do mine[id] = true end
     local lines = readLines(LIST_FILE)
@@ -106,9 +111,10 @@ local function toggle(slot, ids, name)
         return out, removed
     end
 
-    local out, removed = removeWhere(slot)
+    local out, removed = removeWhere(key)
+    if not removed and key ~= slot then out, removed = removeWhere(slot) end   -- ancienne section [N]
     if removed then
-        if writeLines(LIST_FILE, out) then log("Débloqué pour le personnage " .. slot .. " : " .. name) end
+        if writeLines(LIST_FILE, out) then log("Débloqué pour " .. tostring(key) .. " : " .. name) end
         return
     end
     out, removed = removeWhere(nil)
@@ -120,17 +126,17 @@ local function toggle(slot, ids, name)
     -- ajout à la fin de la section [slot] (créée si besoin)
     local last
     for i, e in ipairs(info) do
-        if e.header == slot or (e.section == slot and not e.header) then last = i end
+        if e.header == key or (e.section == key and not e.header) then last = i end
     end
     local add = {}
     for _, id in ipairs(ids) do add[#add + 1] = id .. "   # " .. name end
     if last then
         for k = #add, 1, -1 do table.insert(lines, last + 1, add[k]) end
     else
-        lines[#lines + 1] = "[" .. slot .. "]"
+        lines[#lines + 1] = "[" .. key .. "]"
         for _, l in ipairs(add) do lines[#lines + 1] = l end
     end
-    if writeLines(LIST_FILE, lines) then log("Bloqué pour le personnage " .. slot .. " : " .. name) end
+    if writeLines(LIST_FILE, lines) then log("Bloqué pour " .. tostring(key) .. " : " .. name) end
 end
 
 -- Lignes de la liste des sorts actuellement affichée
@@ -159,7 +165,31 @@ local function menuVisible()
     return false
 end
 
-local currentSlot
+local currentSlot, currentName   -- currentName = nom utilisable comme section (unique, sans crochets), sinon nil
+
+-- Noms affichés dans la liste du haut (lignes visibles seulement) : position -> nom
+local function topNames()
+    local names = {}
+    for _, text in ipairs(FindAllOf("GopTextBlock") or {}) do
+        pcall(function()
+            local root, nn = text:GetFullName():match(TOPTEXT)
+            if not root then return end
+            if text:GetOuter():GetOuter():IsVisible() then names[tonumber(nn) + 1] = text:GetText():ToString() end
+        end)
+    end
+    return names
+end
+
+local function usableName(names, slot)
+    local n = names[slot]
+    if not n then return nil end
+    n = n:gsub("^%s+", ""):gsub("%s+$", "")
+    if n == "" or n:match("^%d+$") or n:find("[%[%]\r\n]") or n:sub(1, 1) == "#" then return nil end
+    for k, other in pairs(names) do
+        if k ~= slot and other:gsub("^%s+", ""):gsub("%s+$", "") == n then return nil end   -- homonyme : on garde la position
+    end
+    return n
+end
 
 -- Personnage dont le menu est ouvert : ligne de ListTop dont un curseur est visible.
 -- Un seul curseur visible = personnage sûr. Plusieurs = ambigu : on refuse de deviner.
@@ -185,16 +215,18 @@ local function detectSlot()
         local only = next(seen)
         local slot = tonumber(only) + 1
         ambiguousShown = false
-        if slot ~= currentSlot then
-            currentSlot = slot
-            log("Personnage détecté : " .. slot)
+        local names = topNames()
+        local name = usableName(names, slot)
+        if slot ~= currentSlot or name ~= currentName then
+            currentSlot, currentName = slot, name
+            log("Personnage détecté : " .. slot .. " (" .. tostring(names[slot]) .. ")" .. (name and "" or " — section par position"))
         end
     elseif count > 1 then
         if not ambiguousShown then
             ambiguousShown = true
             log("Détection ambiguë (" .. count .. " curseurs visibles) : personnage inconnu, rien ne sera écrit. Envoie dq3_mod.log.")
         end
-        currentSlot = nil
+        currentSlot, currentName = nil, nil
     end
 end
 
@@ -333,9 +365,9 @@ local listWasOpen = false
 
 local function paint()
     menuOpenState = menuVisible()
-    if not menuOpenState then currentSlot = nil; listWasOpen = false; listActive = false; updateHint() return end
+    if not menuOpenState then currentSlot, currentName = nil, nil; listWasOpen = false; listActive = false; updateHint() return end
     detectSlot()
-    local blocked, names = blockedFor(currentSlot), readNames()
+    local blocked, names = blockedFor(currentSlot, currentName), readNames()
     local items = visibleItems()
     local open = next(items) ~= nil
     if open and not listWasOpen then dumpMenu("ouverture de la liste") end
@@ -364,7 +396,7 @@ local function onY()
         -- visibilité 1 ou 2 = curseur caché
         if item and img:GetVisibility() ~= 1 and img:GetVisibility() ~= 2 then
             local ids = readNames()[item.name]
-            if ids then toggle(currentSlot, ids, item.name)
+            if ids then toggle(currentSlot, currentName or currentSlot, ids, item.name)
             else log("Nom inconnu dans " .. NAMES_FILE .. " : " .. item.name) end
             return
         end
