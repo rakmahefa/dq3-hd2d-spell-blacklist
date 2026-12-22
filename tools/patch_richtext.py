@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Recolore une ligne de style de texte riche (RichTextStyleFieldItem) en place : aucune taille ne change.
-Usage : patch_richtext.py fichier.uasset fichier.uexp sortie.uexp [ligne=i] [r g b a = 1 0.85 0.1 1]"""
+"""Recolore des lignes de style de texte riche (RichTextStyleFieldItem) en place : aucune taille ne change.
+Usage : patch_richtext.py fichier.uasset fichier.uexp sortie.uexp [ligne=r,g,b,a ...]
+Par défaut : i = jaune (1,0.85,0.1,1) et b = orange brûlé (0.6,0.09,0,1), valeurs linéaires."""
 import struct, sys
 
 def fstr(b, o):
@@ -50,15 +51,20 @@ def color_offset(uasset, uexp, row_name="i"):
             except (KeyError, TypeError): raise ValueError("la ligne n'a pas de couleur TextStyle.ColorAndOpacity")
     raise ValueError(f"ligne « {row_name} » introuvable")
 
-def patch(uasset, uexp, row="i", rgba=(1.0, 0.85, 0.1, 1.0)):
-    off = color_offset(uasset, uexp, row)
-    out = bytearray(uexp); struct.pack_into("<4f", out, off, *rgba)
+DEFAULTS = {"i": (1.0, 0.85, 0.1, 1.0), "b": (0.6, 0.09, 0.0, 1.0)}
+
+def patch(uasset, uexp, colors=None):
+    out = bytearray(uexp)
+    for row, rgba in (colors or DEFAULTS).items():
+        struct.pack_into("<4f", out, color_offset(uasset, bytes(out), row), *rgba)
     return bytes(out)
 
 if __name__ == "__main__":
     a, e, out = sys.argv[1:4]
-    row = sys.argv[4] if len(sys.argv) > 4 else "i"
-    rgba = tuple(float(x) for x in sys.argv[5:9]) if len(sys.argv) >= 9 else (1.0, 0.85, 0.1, 1.0)
-    data = patch(open(a, "rb").read(), open(e, "rb").read(), row, rgba)
+    colors = {}
+    for arg in sys.argv[4:]:
+        row, vals = arg.split("=")
+        colors[row] = tuple(float(x) for x in vals.split(","))
+    data = patch(open(a, "rb").read(), open(e, "rb").read(), colors or None)
     open(out, "wb").write(data)
-    print(f"ligne « {row} » : couleur {rgba}")
+    print("couleurs :", colors or DEFAULTS)

@@ -1,0 +1,16 @@
+# Réglage de la ligne d'aide du menu des sorts (à renommer dq3_hint.txt, dans Game/Binaries/Win64).
+# Les lignes qui commencent par # sont ignorées. Les 4 lignes de réglage, dans l'ordre :
+#   1. le texte affiché
+#   2. le style principal  (i = jaune ; b = orange brûlé ; Default = blanc ; - = aucun style)
+#   3. le style alterné    (même choix ; - = pas de clignotement)
+#   4. la durée d'une phase, en millisecondes (minimum 120)
+# Les couleurs viennent du pak : « i » et « b » sont recolorées à la construction (tools/build_pak.sh ou la page web).
+Appuyez sur Y pour bloquer / débloquer ce sort en combat automatique
+i
+b
+600
+#
+# Autres exemples (retire le # et mets-les à la place des 4 lignes ci-dessus) :
+#   texte fixe en jaune         : lignes 2 = i, 3 = -
+#   clignotement rapide         : ligne 4 = 300
+#   texte blanc qui clignote en orange : lignes 2 = Default, 3 = b

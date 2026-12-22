@@ -1,0 +1,4 @@
+Appuyez sur Y pour bloquer / débloquer ce sort en combat automatique
+i
+b
+600

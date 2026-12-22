@@ -47,12 +47,17 @@
     throw new Error("Ligne « " + rowName + " » introuvable dans la table de styles.");
   }
 
-  function patch(uasset, uexp, rowName, rgba) {
-    const off = colorOffset(uasset, uexp, rowName || "i");
+  const DEFAULTS = { i: [1.0, 0.85, 0.1, 1.0], b: [0.6, 0.09, 0.0, 1.0] };
+
+  /** Recolore les lignes demandées (par défaut i = jaune, b = orange brûlé) ; renvoie un nouveau tableau. */
+  function patch(uasset, uexp, colors) {
     const out = new Uint8Array(uexp);
     const dv = new DataView(out.buffer);
-    (rgba || [1.0, 0.85, 0.1, 1.0]).forEach((v, i) => dv.setFloat32(off + 4 * i, v, true));
+    for (const [row, rgba] of Object.entries(colors || DEFAULTS)) {
+      const off = colorOffset(uasset, out, row);
+      rgba.forEach((v, i) => dv.setFloat32(off + 4 * i, v, true));
+    }
     return out;
   }
-  return { colorOffset, patch };
+  return { colorOffset, patch, DEFAULTS };
 });

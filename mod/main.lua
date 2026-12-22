@@ -14,8 +14,8 @@ local LOG_FILE = "dq3_mod.log"   -- journal propre au mod (écrit tout de suite,
 -- Ligne d'aide affichée sous la description du sort (fenêtre du bas).
 -- dq3_hint.txt (facultatif) : ligne 1 = texte ; ligne 2 = style principal ; ligne 3 = style alterné
 -- (clignotement) ; ligne 4 = durée d'une phase en ms. « - » = aucun style / pas de clignotement.
--- Les styles sont les lignes de RichTextStyleFieldItem : « i » est recolorée en jaune par le pak,
--- « b » reste blanc : le texte alterne donc jaune / blanc.
+-- Les lignes commençant par # sont ignorées. Styles = lignes de RichTextStyleFieldItem : le pak
+-- recolore « i » en jaune et « b » en orange brûlé : le texte alterne donc jaune / orange brûlé.
 local HINT_FILE = "dq3_hint.txt"
 local HINT_DEFAULT = "Appuyez sur Y pour bloquer / débloquer ce sort en combat automatique"
 local HINT_STYLE_DEFAULT, HINT_BLINK_DEFAULT, HINT_MS_DEFAULT = "i", "b", 600
@@ -230,7 +230,10 @@ local function styleOf(line, default)
 end
 
 local function readHint()
-    local lines = readLines(HINT_FILE)
+    local lines = {}
+    for _, l in ipairs(readLines(HINT_FILE)) do
+        if not l:match("^%s*#") then lines[#lines + 1] = l end   -- les lignes « # … » sont des commentaires
+    end
     local text = (lines[1] and lines[1]:match("%S")) and lines[1] or HINT_DEFAULT
     local a = styleOf(lines[2], HINT_STYLE_DEFAULT)
     local b = styleOf(lines[3], HINT_BLINK_DEFAULT)

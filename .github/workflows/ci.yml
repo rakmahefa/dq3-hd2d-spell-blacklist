@@ -43,7 +43,7 @@ jobs:
           mkdir -p dist/site/downloads
           cp -r site/. dist/site/
           cp ai-patch/wrapper.luac dist/site/wrapper.luac
-          cp mod/main.lua mod/dq3_blacklist.example.txt tools/install-ue4ss-linux.sh dist/site/downloads/
+          cp mod/main.lua mod/dq3_blacklist.example.txt mod/dq3_hint.txt.example tools/install-ue4ss-linux.sh dist/site/downloads/
           mkdir -p pkg/DQ3Blacklist
           cp -r mod ai-patch/wrapper.luac tools README.md pkg/DQ3Blacklist/
           (cd pkg && zip -qr ../dist/DQ3Blacklist-mod.zip DQ3Blacklist)

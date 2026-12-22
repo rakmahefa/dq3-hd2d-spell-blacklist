@@ -3,7 +3,7 @@
 Mod pour **Dragon Quest III HD-2D Remake** (PC, testé sous Linux/Wine) : on choisit, depuis la liste des sorts et aptitudes, ceux que l'IA ne doit **jamais** lancer en combat automatique (équivalent de la fonction de DQ I & II HD-2D). Utilisable à la main toujours.
 
 - **Y** (manette) dans la liste des sorts hors combat : bloque ou débloque le sort sous le curseur (sorts **et** aptitudes). Un sort bloqué apparaît **pâle**.
-- Une **ligne d'aide** clignote sous la description du sort quand la liste a le focus (jaune / blanc). Le pak recolore en jaune la ligne `i` de la table de styles `RichTextStyleFieldItem` (16 octets, taille inchangée) ; la ligne `b` reste blanche. Réglable avec `dq3_hint.txt` : ligne 1 texte, ligne 2 style principal (`i`), ligne 3 style alterné (`b`, `-` = pas de clignotement), ligne 4 durée d'une phase en ms (600). `RICHTEXT=0` désactive la recoloration à la construction.
+- Une **ligne d'aide** clignote sous la description du sort quand la liste a le focus (jaune / orange brûlé). Le pak recolore les lignes `i` (jaune) et `b` (orange brûlé) de la table de styles `RichTextStyleFieldItem` (en place, taille inchangée ; attention : tout autre texte du menu qui utilise `<b>` devient orange). Réglable avec `dq3_hint.txt` (voir `mod/dq3_hint.txt.example`) : texte, style principal (`i`), style alterné (`b`, `-` = pas de clignotement), durée d'une phase en ms (600). `RICHTEXT=0` désactive la recoloration à la construction.
 - Le blocage est **par personnage** (position dans le groupe), avec des lignes « tous » possibles.
 - Version du jeu testée : `DQIIIHD2DRemake.exe` SHA-256 `8d87e1134cbca4a4fb6d1535cba792afbd6de040851d5b208a08346dc59bff9e`.
 

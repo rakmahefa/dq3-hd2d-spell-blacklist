@@ -32,7 +32,7 @@ const data = async (name) => new Uint8Array(await blobs.get(saved.filter((s) => 
   check("construction : pak téléchargé", saved.some((s) => s.name === "DQ3Blacklist_P.pak") && els.status.className === "ok");
   const built = await data("DQ3Blacklist_P.pak");
   const pak = await Pak.open(Pak.bytesSource(built), "");
-  check("pak construit : style jaune inclus", pak.count === 2 && pak.find("RichTextStyleFieldItem.uexp").length === 1 && /jaune/.test(text()));
+  check("pak construit : style jaune inclus", pak.count === 2 && pak.find("RichTextStyleFieldItem.uexp").length === 1 && /jaune/.test(text()) && /orange/.test(text()));
   const lub = await pak.read(pak.find("BattlePlayerAIModule.lub")[0]);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "site-")); fs.writeFileSync(path.join(tmp, "m.lub"), lub);
   const r = cp.spawnSync("lua5.1", [path.join(__dirname, "ai_test.lua"), path.join(tmp, "m.lub")], { cwd: fs.mkdtempSync(path.join(os.tmpdir(), "sw-")) });

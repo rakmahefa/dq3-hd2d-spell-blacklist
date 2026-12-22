@@ -45,8 +45,8 @@
       const ua = pak.find("/RichTextStyleFieldItem.uasset"), ue = pak.find("/RichTextStyleFieldItem.uexp");
       if (ua.length && ue.length) {
         try {
-          files.push({ path: ue[0], data: DQ3Richtext.patch(await pak.read(ua[0]), await pak.read(ue[0]), "i") });
-          styleNote = "Style « i » recoloré en jaune (ligne d'aide du menu des sorts).";
+          files.push({ path: ue[0], data: DQ3Richtext.patch(await pak.read(ua[0]), await pak.read(ue[0])) });
+          styleNote = "Styles recolorés : « i » en jaune et « b » en orange brûlé (ligne d'aide clignotante).";
         } catch (e) { styleNote = "Style jaune non appliqué : " + e.message; }
       } else styleNote = "Style jaune non appliqué : table RichTextStyleFieldItem absente du pak.";
     }
