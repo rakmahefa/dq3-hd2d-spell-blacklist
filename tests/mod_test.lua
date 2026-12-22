@@ -81,20 +81,28 @@ check("curseur NF de la ligne 00 : personnage 1 détecté, section [1] écrite",
 -- ===== ligne d'aide dans la description =====
 os.remove("dq3_hint.txt")
 local HINT = "Appuyez sur Y pour bloquer / débloquer ce sort en combat automatique"
-state.allTop = false; state.nf = false; state.menu = true; state.topCursor = 1; state.cursor = "00"; run(10)
-check("aide ajoutée sous la description", state.desc == "Soigne un allié.\n" .. HINT)
-run(10); check("aide non dupliquée", state.desc == "Soigne un allié.\n" .. HINT)
+local YEL, WHI = "\n<i>" .. HINT .. "</>", "\n<b>" .. HINT .. "</>"
+local function suffix(d, base) return d == base .. YEL and "i" or d == base .. WHI and "b" or nil end
+state.allTop = false; state.nf = false; state.menu = true; state.topCursor = 1; state.cursor = "00"; state.desc = "Soigne un allié."
+local seen = {}
+for _ = 1, 40 do run(1); local x = suffix(state.desc, "Soigne un allié."); if x then seen[x] = true end end
+check("aide ajoutée avec style par défaut, en alternant jaune (i) et blanc (b)", seen.i and seen.b)
+check("aide jamais dupliquée", select(2, state.desc:gsub("Appuyez sur Y", "")) == 1)
 state.desc = "Autre description."; run(4)
-check("le jeu réécrit la description : l'aide revient", state.desc == "Autre description.\n" .. HINT)
+check("le jeu réécrit la description : l'aide revient", suffix(state.desc, "Autre description.") ~= nil)
 state.cursor = "none"; run(10)
 check("liste sans focus : aide retirée, description d'origine rendue", state.desc == "Autre description.")
 state.desc = "aaaaaaaaa\r\na\r\na"; state.cursor = "00"; run(10)
 check("texte de remplissage : jamais modifié", state.desc == "aaaaaaaaa\r\na\r\na")
-local hf = io.open("dq3_hint.txt", "w"); hf:write("Y = bloquer\nYellow\n"); hf:close()
-state.desc = "Une description."; run(10)
-check("dq3_hint.txt : texte et style personnalisés", state.desc == "Une description.\n<Yellow>Y = bloquer</>")
+local hf = io.open("dq3_hint.txt", "w"); hf:write("Y = bloquer\nYellow\n-\n"); hf:close()
+state.desc = "Une description."; run(30)
+check("dq3_hint.txt : texte et style personnalisés, sans clignotement", state.desc == "Une description.\n<Yellow>Y = bloquer</>")
+hf = io.open("dq3_hint.txt", "w"); hf:write("Y = bloquer\n-\n-\n"); hf:close()
+state.desc = "Une description."; run(30)
+check("style « - » : texte simple", state.desc == "Une description.\nY = bloquer")
+os.remove("dq3_hint.txt")
 state.menu = false; run(10)
-check("menu fermé : aide retirée", not state.desc:find("Y = bloquer", 1, true))
+check("menu fermé : aide retirée", not state.desc:find("Y = bloquer", 1, true) and not state.desc:find("Appuyez", 1, true))
 os.remove("dq3_hint.txt")
 state.menu = true; state.desc = "Sans FText."; FText = nil; run(10)
 check("FText indisponible : description intacte, pas de plantage", state.desc == "Sans FText.")

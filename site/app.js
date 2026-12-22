@@ -39,9 +39,20 @@
     if (!res.ok) throw new Error("modèle wrapper.luac introuvable sur le site (HTTP " + res.status + ").");
     const template = new Uint8Array(await res.arrayBuffer());
     const patched = DQ3Wrapper.embed(template, original);
-    const out = await DQ3Pak.build([{ path: found[0], data: patched }]);
+    const files = [{ path: found[0], data: patched }];
+    let styleNote = "Style jaune non demandé.";
+    if ($("yellow").checked) {
+      const ua = pak.find("/RichTextStyleFieldItem.uasset"), ue = pak.find("/RichTextStyleFieldItem.uexp");
+      if (ua.length && ue.length) {
+        try {
+          files.push({ path: ue[0], data: DQ3Richtext.patch(await pak.read(ua[0]), await pak.read(ue[0]), "i") });
+          styleNote = "Style « i » recoloré en jaune (ligne d'aide du menu des sorts).";
+        } catch (e) { styleNote = "Style jaune non appliqué : " + e.message; }
+      } else styleNote = "Style jaune non appliqué : table RichTextStyleFieldItem absente du pak.";
+    }
+    const out = await DQ3Pak.build(files);
     save("DQ3Blacklist_P.pak", out);
-    say(`DQ3Blacklist_P.pak construit (${out.length} octets, script d'origine ${original.length} octets).\n` +
+    say(`DQ3Blacklist_P.pak construit (${out.length} octets, ${files.length} fichier(s)).\n${styleNote}\n` +
       "À copier dans Game/Content/Paks/ puis relancer le jeu.\n" +
       "Pour retirer le mod : supprimer ce fichier.", "ok");
   }));

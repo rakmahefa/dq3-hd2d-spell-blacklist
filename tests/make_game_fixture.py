@@ -65,4 +65,34 @@ make_table(os.path.join(T, "GOP_Text_Noun_TEST"), {
     "TEXT_NOUN_TEST_Magic_Name_Manusa": noun("Illusion"),
     "TEXT_NOUN_TEST_Magic_Name_Enemy": noun("Ennemi"),
 })
+
+def make_richtext(path):
+    names = []
+    def n(x):
+        if x not in names: names.append(x)
+        return names.index(x)
+    def fname(x): return struct.pack("<ii", n(x), 0)
+    def sprop(name, struct_name, payload):
+        return fname(name) + fname("StructProperty") + struct.pack("<ii", len(payload), 0) + fname(struct_name) + b"\0" * 16 + b"\0" + payload
+    def row(rgb):
+        color = sprop("SpecifiedColor", "LinearColor", struct.pack("<4f", *rgb))
+        rule = fname("ColorUseRule") + fname("ByteProperty") + struct.pack("<ii", 8, 0) + fname("ESlateColorStylingMode") + b"\0" + fname("ESlateColorStylingMode::UseColor_Specified")
+        slate = sprop("ColorAndOpacity", "SlateColor", color + rule + fname("None"))
+        shadow = sprop("ShadowColorAndOpacity", "LinearColor", struct.pack("<4f", 0, 0, 0, 1))
+        style = sprop("TextStyle", "TextBlockStyle", slate + shadow + fname("None"))
+        return style + fname("None")
+    n("None")
+    body = fname("None") + struct.pack("<i", 0) + struct.pack("<i", 3)
+    for key in ("Default", "b", "i"):
+        body += fname(key) + row((1.0, 1.0, 1.0, 1.0))
+    hdr = struct.pack("<I", 0x9E2A83C1) + struct.pack("<i", -7) + struct.pack("<iii", 0, 0, 0)
+    hdr += struct.pack("<ii", 0, 0) + fstr("None") + struct.pack("<I", 0)
+    off = len(hdr) + 8
+    table = b"".join(fstr(x) + b"\0\0\0\0" for x in names)
+    open(path + ".uasset", "wb").write(hdr + struct.pack("<ii", len(names), off) + table)
+    open(path + ".uexp", "wb").write(body)
+
+R = os.path.join(root, "Game/Content/Nicola/Data/RichText")
+os.makedirs(R, exist_ok=True)
+make_richtext(os.path.join(R, "RichTextStyleFieldItem"))
 print("jeu factice dans", root)

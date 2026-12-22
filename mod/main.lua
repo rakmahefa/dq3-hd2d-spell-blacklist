@@ -12,10 +12,13 @@ local TOP = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListTop%.WidgetTree%.(%d%d)
 local LOG_FILE = "dq3_mod.log"   -- journal propre au mod (écrit tout de suite, indépendant de UE4SS.log)
 
 -- Ligne d'aide affichée sous la description du sort (fenêtre du bas).
--- dq3_hint.txt (facultatif) : ligne 1 = texte, ligne 2 = nom du style de texte riche (ex. Yellow)
+-- dq3_hint.txt (facultatif) : ligne 1 = texte ; ligne 2 = style principal ; ligne 3 = style alterné
+-- (clignotement) ; ligne 4 = durée d'une phase en ms. « - » = aucun style / pas de clignotement.
+-- Les styles sont les lignes de RichTextStyleFieldItem : « i » est recolorée en jaune par le pak,
+-- « b » reste blanc : le texte alterne donc jaune / blanc.
 local HINT_FILE = "dq3_hint.txt"
 local HINT_DEFAULT = "Appuyez sur Y pour bloquer / débloquer ce sort en combat automatique"
-local HINT_STYLE_DEFAULT = nil
+local HINT_STYLE_DEFAULT, HINT_BLINK_DEFAULT, HINT_MS_DEFAULT = "i", "b", 600
 local DESC = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.WindowSub%.WidgetTree%.ItemText$"
 
 local function log(msg)
@@ -219,15 +222,34 @@ end
 
 
 -- ===== Ligne d'aide dans la fenêtre de description =====
+local function styleOf(line, default)
+    if not line then return default end
+    local t = line:match("^%s*([%w_%-]+)%s*$")
+    if not t then return default end
+    return t ~= "-" and t or nil
+end
+
 local function readHint()
     local lines = readLines(HINT_FILE)
     local text = (lines[1] and lines[1]:match("%S")) and lines[1] or HINT_DEFAULT
-    local style = lines[2] and lines[2]:match("^%s*([%w_%-]+)%s*$") or HINT_STYLE_DEFAULT
-    return text, style
+    local a = styleOf(lines[2], HINT_STYLE_DEFAULT)
+    local b = styleOf(lines[3], HINT_BLINK_DEFAULT)
+    local ms = tonumber(lines[4] and lines[4]:match("%d+")) or HINT_MS_DEFAULT
+    return text, a, (b ~= a) and b or nil, math.max(ms, 120)
+end
+
+-- Variantes du texte (principale, alternée) : <style>texte</>
+local function variantsOf(text, a, b)
+    local function mk(style) return style and ("<" .. style .. ">" .. text .. "</>") or text end
+    local v = { mk(a) }
+    if b then v[2] = mk(b) end
+    return v
 end
 
 local descWidget, listActive, hintLogged, hintDisabled = nil, false, false, false
 local menuOpenState, hintApplied = false, false
+local appliedMarkups = {}   -- toutes les variantes déjà écrites : on sait les retirer même si dq3_hint.txt change
+local ticks = 0
 
 local function findDescription()
     if descWidget then
@@ -242,7 +264,7 @@ local function findDescription()
     return descWidget
 end
 
--- Ajoute la ligne d'aide quand la liste des sorts a le focus, la retire sinon.
+-- Ajoute la ligne d'aide quand la liste des sorts a le focus (en alternant les deux styles), la retire sinon.
 local function updateHint()
     if hintDisabled then return end
     if not menuOpenState and not hintApplied then return end   -- rien à faire hors du menu
@@ -253,18 +275,33 @@ local function updateHint()
     end
     local w = findDescription()
     if not w then return end
-    local text, style = readHint()
-    local markup = style and ("<" .. style .. ">" .. text .. "</>") or text
+    local text, a, b, ms = readHint()
+    local variants = variantsOf(text, a, b)
     local cur = w:GetText():ToString()
-    local at = cur:find("\n" .. markup, 1, true)
+    local at, found
+    for i, v in ipairs(variants) do
+        at = cur:find("\n" .. v, 1, true)
+        if at then found = i; break end
+    end
+    if not at then
+        for v in pairs(appliedMarkups) do
+            at = cur:find("\n" .. v, 1, true)
+            if at then break end
+        end
+    end
     if listActive then
         -- texte vide ou valeur de remplissage (« aaaa ») : pas de vraie description à compléter
-        if at or cur == "" or cur:match("^[a%s]*$") then return end
-        w:SetText(FText(cur .. "\n" .. markup))
+        if not at and (cur == "" or cur:match("^[a%s]*$")) then return end
+        local want = (b and math.floor(ticks * 60 / ms) % 2 == 1) and 2 or 1
+        if found == want then return end
+        local base = at and cur:sub(1, at - 1) or cur
+        w:SetText(FText(base .. "\n" .. variants[want]))
         hintApplied = true
+        for _, v in ipairs(variants) do appliedMarkups[v] = true end
         if not hintLogged then
             hintLogged = true
-            log("Ligne d'aide ajoutée" .. (style and (" (style " .. style .. ")") or "") .. " : " .. text)
+            log("Ligne d'aide ajoutée (styles " .. tostring(a) .. " / " .. tostring(b) .. ") : " .. text)
+            pcall(function() log("TextStyleSet de la description : " .. w.TextStyleSet:GetFullName()) end)
         end
     elseif at then
         w:SetText(FText(cur:sub(1, at - 1)))
@@ -336,7 +373,7 @@ RegisterKeyBind(Key.F9, function()
 end)
 
 local Y = { KeyName = FName("Gamepad_FaceButton_Top") }
-local wasDown, ticks, pending, pc = false, 0, false, nil
+local wasDown, pending, pc = false, false, nil
 
 local function tick()
     if not pc or not pc:IsValid() then

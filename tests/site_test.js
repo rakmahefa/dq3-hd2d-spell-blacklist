@@ -15,7 +15,7 @@ const blobs = new Map();
 const ctx = { document, console: { log: console.log, error() {} }, Blob, URL: { createObjectURL: (b) => { const u = "blob:" + blobs.size; blobs.set(u, b); return u; }, revokeObjectURL() {} },
   setTimeout, fetch: async (u) => { const p = path.join(__dirname, "..", "ai-patch", path.basename(u)); return fs.existsSync(p)
     ? { ok: true, arrayBuffer: async () => fs.readFileSync(p).buffer.slice(fs.readFileSync(p).byteOffset) } : { ok: false, status: 404 }; },
-  DQ3Pak: Pak, DQ3Tables: require("../site/tables.js"), DQ3Wrapper: require("../site/wrapper.js") };
+  DQ3Pak: Pak, DQ3Tables: require("../site/tables.js"), DQ3Wrapper: require("../site/wrapper.js"), DQ3Richtext: require("../site/richtext.js") };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(site, "app.js"), "utf8"), ctx);
 const click = async (id) => { await els[id].handlers.click(); await new Promise((r) => setTimeout(r, 50)); };
@@ -23,7 +23,7 @@ const text = () => els.status.textContent;
 const data = async (name) => new Uint8Array(await blobs.get(saved.filter((s) => s.name === name).pop().blob).arrayBuffer());
 
 (async () => {
-  els.pak = el("pak"); els.pak.files = [new File([fs.readFileSync(process.argv[2])], "fake.pak")];
+  els.yellow = el("yellow"); els.yellow.checked = true; els.pak = el("pak"); els.pak.files = [new File([fs.readFileSync(process.argv[2])], "fake.pak")];
   await click("open");
   check("ouverture : message de succès", els.status.className === "ok" && /Script de l'IA trouvé/.test(text()));
   check("boutons activés, langue TEST proposée", !els.build.disabled && /TEST/.test(els.lang.innerHTML));
@@ -32,6 +32,7 @@ const data = async (name) => new Uint8Array(await blobs.get(saved.filter((s) => 
   check("construction : pak téléchargé", saved.some((s) => s.name === "DQ3Blacklist_P.pak") && els.status.className === "ok");
   const built = await data("DQ3Blacklist_P.pak");
   const pak = await Pak.open(Pak.bytesSource(built), "");
+  check("pak construit : style jaune inclus", pak.count === 2 && pak.find("RichTextStyleFieldItem.uexp").length === 1 && /jaune/.test(text()));
   const lub = await pak.read(pak.find("BattlePlayerAIModule.lub")[0]);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "site-")); fs.writeFileSync(path.join(tmp, "m.lub"), lub);
   const r = cp.spawnSync("lua5.1", [path.join(__dirname, "ai_test.lua"), path.join(tmp, "m.lub")], { cwd: fs.mkdtempSync(path.join(os.tmpdir(), "sw-")) });
