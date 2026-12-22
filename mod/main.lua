@@ -1,10 +1,13 @@
--- DQ3Blacklist : Y dans la liste des sorts = bloquer / débloquer (pâle = bloqué)
--- Fichiers lus dans Game/Binaries/Win64 :
---   dq3_blacklist.txt (identifiants bloqués), dq3_noms.txt (Nom affiché=ID1,ID2)
+-- DQ3Blacklist : Y dans la liste des sorts = bloquer / débloquer pour LE PERSONNAGE dont le menu est ouvert
+-- (pâle = bloqué). Fichiers lus dans Game/Binaries/Win64 :
+--   dq3_blacklist.txt : lignes avant tout [N] = tous les personnages ; [N] = personnage en position N du groupe
+--   dq3_noms.txt      : Nom affiché=ID1,ID2
+-- F9 : écrit dans UE4SS.log le détail du menu (diagnostic)
 
 local LIST_FILE, NAMES_FILE = "dq3_blacklist.txt", "dq3_noms.txt"
 local FADED, NORMAL = 0.35, 1.0   -- opacité d'un sort bloqué / autorisé
 local ITEM = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListMagicSkill%.WidgetTree%.(%d%d)%.WidgetTree%."
+local TOP = "(WB_FieldMagic_Root_C_%d+)%.WidgetTree%.ListTop%.WidgetTree%.(%d%d)%.WidgetTree%.([%w_]+)$"
 
 local function log(msg) print("[DQ3BL] " .. msg .. "\n") end
 
@@ -17,15 +20,35 @@ local function readLines(path)
     return lines
 end
 
-local function idOf(line) return line:match("^%s*([A-Z0-9_]+)") end
+local function writeLines(path, lines)
+    local f = io.open(path, "w")
+    if not f then log("Impossible d'écrire " .. path) return false end
+    f:write(table.concat(lines, "\n") .. "\n")
+    f:close()
+    return true
+end
 
-local function readBlocked()
-    local t = {}
-    for _, line in ipairs(readLines(LIST_FILE)) do
-        local id = idOf(line)
-        if id then t[id] = true end
+-- Analyse du fichier : pour chaque ligne, sa section (nil = tous) et son identifiant éventuel
+local function parse(lines)
+    local info, section = {}, nil
+    for i, line in ipairs(lines) do
+        local head = line:match("^%s*%[(%d+)%]")
+        if head then
+            section = tonumber(head)
+            info[i] = { header = section }
+        else
+            info[i] = { section = section, id = line:match("^%s*([A-Z0-9_]+)") }
+        end
     end
-    return t
+    return info
+end
+
+local function blockedFor(slot)
+    local set, lines = {}, readLines(LIST_FILE)
+    for i, e in ipairs(parse(lines)) do
+        if e.id and (e.section == nil or e.section == slot) then set[e.id] = true end
+    end
+    return set
 end
 
 local function readNames()
@@ -48,22 +71,48 @@ local function isBlocked(blocked, ids)
     return false
 end
 
--- Un nom peut avoir plusieurs identifiants : ils sont bloqués ensemble
-local function toggle(ids, name)
+-- Bloque / débloque pour le personnage `slot` (tous les identifiants d'un même nom ensemble)
+local function toggle(slot, ids, name)
     local mine = {}
     for _, id in ipairs(ids) do mine[id] = true end
-    local out, removed = {}, false
-    for _, line in ipairs(readLines(LIST_FILE)) do
-        if mine[idOf(line) or ""] then removed = true else out[#out + 1] = line end
+    local lines = readLines(LIST_FILE)
+    local info = parse(lines)
+
+    local function removeWhere(sectionWanted)
+        local out, removed = {}, false
+        for i, line in ipairs(lines) do
+            local e = info[i]
+            if e.id and mine[e.id] and e.section == sectionWanted then removed = true
+            else out[#out + 1] = line end
+        end
+        return out, removed
     end
-    if not removed then
-        for _, id in ipairs(ids) do out[#out + 1] = id .. "   # " .. name end
+
+    local out, removed = removeWhere(slot)
+    if removed then
+        if writeLines(LIST_FILE, out) then log("Débloqué pour le personnage " .. slot .. " : " .. name) end
+        return
     end
-    local f = io.open(LIST_FILE, "w")
-    if not f then log("Impossible d'écrire " .. LIST_FILE) return end
-    f:write(table.concat(out, "\n") .. "\n")
-    f:close()
-    log((removed and "Débloqué : " or "Bloqué : ") .. name)
+    out, removed = removeWhere(nil)
+    if removed then
+        if writeLines(LIST_FILE, out) then log("Débloqué pour TOUS les personnages : " .. name) end
+        return
+    end
+
+    -- ajout à la fin de la section [slot] (créée si besoin)
+    local last
+    for i, e in ipairs(info) do
+        if e.header == slot or (e.section == slot and not e.header) then last = i end
+    end
+    local add = {}
+    for _, id in ipairs(ids) do add[#add + 1] = id .. "   # " .. name end
+    if last then
+        for k = #add, 1, -1 do table.insert(lines, last + 1, add[k]) end
+    else
+        lines[#lines + 1] = "[" .. slot .. "]"
+        for _, l in ipairs(add) do lines[#lines + 1] = l end
+    end
+    if writeLines(LIST_FILE, lines) then log("Bloqué pour le personnage " .. slot .. " : " .. name) end
 end
 
 -- Lignes de la liste des sorts actuellement affichée
@@ -84,12 +133,44 @@ local function visibleItems()
     return items
 end
 
+local function menuVisible()
+    for _, root in ipairs(FindAllOf("WB_FieldMagic_Root_C") or {}) do
+        local ok, vis = pcall(function() return root:IsValid() and root:IsVisible() end)
+        if ok and vis then return true end
+    end
+    return false
+end
+
+local currentSlot
+
+-- Personnage dont le menu est ouvert : ligne de ListTop dont un curseur est visible.
+-- Le dernier personnage vu est conservé tant que le menu reste ouvert.
+local function detectSlot()
+    for _, img in ipairs(FindAllOf("Image") or {}) do
+        pcall(function()
+            local _, nn, child = img:GetFullName():match(TOP)
+            if nn and child:find("ursor", 1, true) then
+                local v = img:GetVisibility()
+                if v ~= 1 and v ~= 2 then
+                    local slot = tonumber(nn) + 1
+                    if slot ~= currentSlot then
+                        currentSlot = slot
+                        log("Personnage détecté : " .. slot)
+                    end
+                end
+            end
+        end)
+    end
+end
+
 local painted, errorShown = {}, false
 
 local function paint()
-    local blocked, names = readBlocked(), readNames()
+    if not menuVisible() then currentSlot = nil return end
+    detectSlot()
+    local blocked, names = blockedFor(currentSlot), readNames()
     for key, item in pairs(visibleItems()) do
-        if isBlocked(blocked, names[item.name]) then
+        if currentSlot and isBlocked(blocked, names[item.name]) then
             item.row:SetRenderOpacity(FADED)
             painted[key] = true
         elseif painted[key] then
@@ -100,6 +181,10 @@ local function paint()
 end
 
 local function onY()
+    if not currentSlot then
+        log("Personnage non détecté : rouvre le menu depuis le choix du personnage (F9 pour diagnostiquer).")
+        return
+    end
     local items = visibleItems()
     for _, img in ipairs(FindAllOf("Image") or {}) do
         local root, slot = img:GetFullName():match(ITEM .. "ItemCursor$")
@@ -107,12 +192,32 @@ local function onY()
         -- visibilité 1 ou 2 = curseur caché
         if item and img:GetVisibility() ~= 1 and img:GetVisibility() ~= 2 then
             local ids = readNames()[item.name]
-            if ids then toggle(ids, item.name)
+            if ids then toggle(currentSlot, ids, item.name)
             else log("Nom inconnu dans " .. NAMES_FILE .. " : " .. item.name) end
             return
         end
     end
 end
+
+RegisterKeyBind(Key.F9, function()
+    ExecuteInGameThread(function()
+        log("===== DIAGNOSTIC (personnage détecté : " .. tostring(currentSlot) .. ") =====")
+        for _, w in ipairs(FindAllOf("Widget") or {}) do
+            pcall(function()
+                local full = w:GetFullName()
+                if full:find("WB_FieldMagic_Root_C", 1, true) and full:find("ListTop", 1, true) then
+                    local line = full:gsub("/Engine/Transient%.[^%.]+%.", "")
+                    pcall(function() line = line .. " | vis=" .. tostring(w:GetVisibility()) end)
+                    if w:GetClass():GetFullName():find("Text", 1, true) then
+                        pcall(function() line = line .. " texte=" .. w:GetText():ToString() end)
+                    end
+                    log(line)
+                end
+            end)
+        end
+        log("===== FIN =====")
+    end)
+end)
 
 local Y = { KeyName = FName("Gamepad_FaceButton_Top") }
 local wasDown, ticks, pending, pc = false, 0, false, nil
@@ -125,9 +230,12 @@ local function tick()
     local down = pc:IsInputKeyDown(Y)
     local pressed = down and not wasDown
     wasDown = down
-    if pressed then onY() end
     ticks = ticks + 1
-    if pressed or ticks % 8 == 0 then paint() end
+    if pressed then
+        if currentSlot == nil then paint() end   -- dernière chance de détecter le personnage
+        onY()
+    end
+    if pressed or ticks % 5 == 0 then paint() end
 end
 
 LoopAsync(60, function()
@@ -144,4 +252,4 @@ LoopAsync(60, function()
     return false
 end)
 
-log("Chargé. Y dans la liste des sorts pour bloquer / débloquer.")
+log("Chargé. Y dans la liste des sorts = bloquer / débloquer pour ce personnage.")

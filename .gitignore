@@ -6,3 +6,7 @@
 *.log
 work/
 dq3-*/
+
+ai-patch/build/
+site/vendor/test-*
+node_modules/

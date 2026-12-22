@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Outils (Lua 5.1, cryptography)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.1
+          pip install cryptography
+      - name: repak (outil de référence pour valider les paks)
+        run: |
+          base=https://github.com/trumank/repak/releases/download/v0.2.3
+          curl -sSLO "$base/repak_cli-x86_64-unknown-linux-gnu.tar.xz"
+          curl -sSLO "$base/repak_cli-x86_64-unknown-linux-gnu.tar.xz.sha256"
+          sha256sum -c repak_cli-x86_64-unknown-linux-gnu.tar.xz.sha256
+          tar -xf repak_cli-x86_64-unknown-linux-gnu.tar.xz
+          echo "REPAK=$PWD/repak_cli-x86_64-unknown-linux-gnu/repak" >> "$GITHUB_ENV"
+      - name: Tests
+        run: bash tests/run_all.sh
+
+  package:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assembler le paquet et le site
+        run: |
+          mkdir -p dist/site/downloads
+          cp -r site/. dist/site/
+          cp ai-patch/wrapper.luac dist/site/wrapper.luac
+          cp mod/main.lua mod/dq3_blacklist.example.txt tools/install-ue4ss-linux.sh dist/site/downloads/
+          mkdir -p pkg/DQ3Blacklist
+          cp -r mod ai-patch/wrapper.luac tools README.md pkg/DQ3Blacklist/
+          (cd pkg && zip -qr ../dist/DQ3Blacklist-mod.zip DQ3Blacklist)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DQ3Blacklist-mod
+          path: dist/DQ3Blacklist-mod.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist/site
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/site
+
+  deploy-pages:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DQ3 HD-2D : liste noire de sorts, outils de construction</title>
+<style>
+  :root { --bg:#fbfaf7; --fg:#1d1b16; --muted:#6a6558; --card:#fff; --line:#ddd7c8; --accent:#8a4b12; --ok:#1f6b3a; --err:#a32424; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#16140f; --fg:#efeadc; --muted:#a39d8c; --card:#201d16; --line:#3a3528; --accent:#e0a35c; --ok:#6fcf97; --err:#ff8b8b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.55 system-ui, sans-serif; }
+  main { max-width: 52rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+  h1 { font-size: 1.6rem; margin: 0 0 .25rem; } h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
+  p.lead { color: var(--muted); margin-top: 0; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:1rem 1.1rem; margin:1rem 0; }
+  label { display:block; font-weight:600; margin:.6rem 0 .2rem; }
+  input[type=text], input[type=password], select { width:100%; padding:.5rem; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); font:inherit; }
+  input[type=file] { width:100%; }
+  button { padding:.55rem 1rem; border-radius:6px; border:1px solid var(--accent); background:var(--accent); color:#fff; font:inherit; cursor:pointer; margin:.5rem .5rem 0 0; }
+  button.secondary { background:transparent; color:var(--accent); }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  #status { white-space:pre-wrap; font:.9rem/1.45 ui-monospace, monospace; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:.6rem .8rem; min-height:3.2rem; }
+  .ok { color:var(--ok); } .err { color:var(--err); } .muted { color:var(--muted); font-size:.92rem; }
+  a { color:var(--accent); } code { background:var(--bg); border:1px solid var(--line); border-radius:4px; padding:0 .25rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>DQ3 HD-2D : liste noire de sorts</h1>
+  <p class="lead">Outils pour le mod « liste noire de sorts pour le combat automatique » de <em>Dragon Quest III HD-2D Remake</em>. Tout se passe dans ton navigateur : <strong>ton fichier de jeu n'est jamais envoyé</strong> à un serveur et rien du jeu n'est publié ici.</p>
+
+  <section>
+    <h2>1. Ouvrir ton pak</h2>
+    <label for="pak">Game-WindowsNoEditor.pak <span class="muted">(dossier <code>Game/Content/Paks</code>)</span></label>
+    <input id="pak" type="file" accept=".pak">
+    <label for="key">Clé AES <span class="muted">(0x suivi de 64 caractères hexadécimaux)</span></label>
+    <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="0x…">
+    <p class="muted">Cette page ne sait pas retrouver la clé : utilise <a href="https://illusory.dev/aesdumpster/" target="_blank" rel="noopener">AESDumpster</a> avec ton exécutable. Elle reste dans la page et n'est pas enregistrée.</p>
+    <button id="open">Ouvrir le pak</button>
+  </section>
+
+  <section>
+    <h2>2. Actions</h2>
+    <p class="muted">Disponibles une fois le pak ouvert.</p>
+    <div>
+      <button id="build" disabled>Construire DQ3Blacklist_P.pak</button>
+      <span class="muted">→ à copier dans <code>Game/Content/Paks/</code></span>
+    </div>
+    <div>
+      <label for="lang">Langue des noms de sorts</label>
+      <select id="lang" disabled></select>
+      <button id="names" disabled>Générer dq3_noms.txt</button>
+      <span class="muted">→ à copier dans <code>Game/Binaries/Win64/</code></span>
+    </div>
+    <div>
+      <button id="list" class="secondary" disabled>Exporter la liste des fichiers du pak</button>
+    </div>
+    <label for="path">Extraire un fichier du pak</label>
+    <input id="path" type="text" placeholder="Game/Content/LuaScriptBin/Src/Nicola_Handling/Battle/BattlePlayerAI.lub" disabled>
+    <button id="extract" class="secondary" disabled>Extraire</button>
+  </section>
+
+  <section>
+    <h2>Journal</h2>
+    <div id="status" role="status" aria-live="polite">En attente d'un pak…</div>
+  </section>
+
+  <section>
+    <h2>3. Le reste de l'installation</h2>
+    <ul>
+      <li><a href="downloads/main.lua" download>main.lua</a> : script UE4SS (touche Y dans la liste des sorts) → <code>ue4ss/Mods/DQ3Blacklist/Scripts/</code></li>
+      <li><a href="downloads/dq3_blacklist.example.txt" download>dq3_blacklist.example.txt</a> → à renommer <code>dq3_blacklist.txt</code> dans <code>Game/Binaries/Win64/</code></li>
+      <li><a href="downloads/install-ue4ss-linux.sh" download>install-ue4ss-linux.sh</a> : installation d'UE4SS sous Linux/Wine</li>
+    </ul>
+    <p class="muted">Détails, limites et code source : <a id="repo" href="https://github.com/rakmahefa/dq3-hd2d-spell-blacklist">dépôt GitHub</a>. Les paks construits ici sont au format V8B ; si le jeu ne les prend pas en compte, utilise <code>tools/build_pak.sh</code> (format V11 testé).</p>
+  </section>
+</main>
+<script src="vendor/aes-js.js"></script>
+<script src="pak.js"></script>
+<script src="tables.js"></script>
+<script src="wrapper.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

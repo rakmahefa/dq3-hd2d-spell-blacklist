@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Applique le patch de liste noire au BattlePlayerAIModule décompilé.
+"""Mode « décompilation » : insère le noyau dans le BattlePlayerAIModule décompilé (unluac).
 Usage : patch_ai.py module_decompile.lua module_patche.lua"""
 import sys, pathlib
 
@@ -9,9 +9,22 @@ OLD = '''function BS_PLAYER_AI_INIT(iChar, actionIndexTable)
     table.insert(actionDataList, ActionData.new(iChar, value))
   end
 '''
+NEW = '''function BS_PLAYER_AI_INIT(iChar, actionIndexTable)
+  local actionDataList = {}
+  local blacklist = dq3bl_read()
+  local ids = {}
+  for index, value in ipairs(actionIndexTable) do
+    local id = tostring(GetBattleActionIdFromIndex(value))
+    table.insert(ids, id)
+    if not dq3bl_isBlocked(blacklist, iChar, id) then
+      table.insert(actionDataList, ActionData.new(iChar, value))
+    end
+  end
+  dq3bl_record(iChar, ids)
+'''
 src, dst = sys.argv[1:3]
-repl = (pathlib.Path(__file__).resolve().parent.parent / "ai-patch" / "replacement.lua").read_text()
+core = (pathlib.Path(__file__).resolve().parent.parent / "ai-patch" / "core.lua").read_text()
 text = pathlib.Path(src).read_text()
 if text.count(OLD) != 1:
     sys.exit("Point d'ancrage introuvable : le jeu a changé, adapter OLD dans patch_ai.py")
-pathlib.Path(dst).write_text(text.replace(OLD, repl))
+pathlib.Path(dst).write_text(text.replace(OLD, core + "\n" + NEW))
