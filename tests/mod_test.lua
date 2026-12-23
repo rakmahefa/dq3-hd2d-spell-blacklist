@@ -1,42 +1,64 @@
--- Simulation de UE4SS : lance mod/main.lua avec de faux widgets. Usage : lua5.1 tests/mod_test.lua (dossier vide)
-local ROOT = arg[1]
-local P = "X /Engine/Transient.G_1:GI_C_2.WB_FieldMagic_Root_C_9.WidgetTree."
+-- Simulation de UE4SS : lance mod/main.lua avec de faux widgets.
+-- Usage : lua5.1 tests/mod_test.lua racine_du_depot [fast|slow]   (dans un dossier vide)
+--   fast : les widgets ont leurs propriétés directes (ListTop, ItemCursor…) : mode rapide attendu
+--   slow : propriétés absentes : le mod doit se replier sur la recherche complète
+local ROOT, MODE = arg[1], arg[2] or "fast"
+local PP = "/Engine/Transient.G_1:GI_C_2.WB_FieldMagic_Root_C_9.WidgetTree."
+local P = "X " .. PP
 local state = { cursor = "00", topCursor = 1, menu = true, spellList = true, down = false, opacity = {} }
+local calls = { GopTextBlock = 0, Image = 0, Widget = 0, NicolaRichTextBlock = 0, Root = 0 }
 local function w(t) t.IsVisible = t.IsVisible or function() return true end; t.IsValid = function() return true end; return t end
 local function tree(o) return { GetOuter = function() return o end } end
 local menu = w({ IsVisible = function() return state.menu end })
 local list = w({ GetOuter = function() return tree(menu) end, IsVisible = function() return state.spellList end })
-local texts, images = {}, {}
+local texts, images, byPath = {}, {}, {}
 for slot, name in pairs({ ["00"] = "Premiers secours", ["02"] = "Tornade" }) do
-  local row = w({ GetOuter = function() return tree(list) end, SetRenderOpacity = function(_, v) state.opacity[slot] = v end })
-  texts[#texts + 1] = { GetFullName = function() return P .. "ListMagicSkill.WidgetTree." .. slot .. ".WidgetTree.ItemText" end,
-    GetOuter = function() return tree(row) end, GetText = function() return { ToString = function() return name end } end }
-  images[#images + 1] = { GetFullName = function() return P .. "ListMagicSkill.WidgetTree." .. slot .. ".WidgetTree.ItemCursor" end,
-    GetVisibility = function() return state.cursor == slot and 3 or 2 end }
+  local cursorImg = w({ GetFullName = function() return P .. "ListMagicSkill.WidgetTree." .. slot .. ".WidgetTree.ItemCursor" end,
+    GetVisibility = function() return state.cursor == slot and 3 or 2 end })
+  local row = w({ GetOuter = function() return tree(list) end, SetRenderOpacity = function(_, v) state.opacity[slot] = v end,
+    ItemCursor = cursorImg, GetFullName = function() return "WB_FieldMagic_List1Item_C " .. PP .. "ListMagicSkill.WidgetTree." .. slot end })
+  local text = w({ GetFullName = function() return P .. "ListMagicSkill.WidgetTree." .. slot .. ".WidgetTree.ItemText" end,
+    GetOuter = function() return tree(row) end, GetText = function() return { ToString = function() return name end } end })
+  texts[#texts + 1] = text; images[#images + 1] = cursorImg; list[slot] = row
+  byPath[PP .. "ListMagicSkill.WidgetTree." .. slot .. ".WidgetTree.ItemText"] = text
 end
 -- ListTop réel : 7 lignes, seules 00 à 03 sont affichées ; les curseurs des lignes masquées disent « visible » (0)
 state.names = { "N~", "Freya", "Jiji", "Eleanor" }
+local topList = w({})
 for i = 0, 6 do
-  local topRow = w({ IsVisible = function() return i <= 3 end })
-  texts[#texts + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemText" end,
+  local topRow
+  local cursor = w({ GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemCursor" end,
     GetOuter = function() return tree(topRow) end,
-    GetText = function() return { ToString = function() return state.names[i + 1] or "どうぐぶくろ" end } end }
-  images[#images + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemCursor" end,
+    GetVisibility = function() if i > 3 then return 0 end; return (state.allTop or state.topCursor == i + 1) and 3 or 2 end })
+  -- curseur « sans focus » : même sens (personnage choisi, liste des sorts active), seulement sur la ligne 00
+  local cursorNF = w({ GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemCursorNF" end,
     GetOuter = function() return tree(topRow) end,
-    GetVisibility = function() if i > 3 then return 0 end; return (state.allTop or state.topCursor == i + 1) and 3 or 2 end }
+    GetVisibility = function() return (i == 0 and state.nf) and 3 or 2 end })
+  topRow = w({ IsVisible = function() return i <= 3 end, ItemCursor = cursor, ItemCursorNF = cursorNF,
+    GetFullName = function() return "WB_Field_Item_List1_Item_C " .. PP .. "ListTop.WidgetTree.0" .. i end })
+  local text = w({ GetFullName = function() return P .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemText" end,
+    GetOuter = function() return tree(topRow) end,
+    GetText = function() return { ToString = function() return state.names[i + 1] or "どうぐぶくろ" end } end })
+  texts[#texts + 1] = text; images[#images + 1] = cursor; images[#images + 1] = cursorNF
+  topList["0" .. i] = topRow
+  byPath[PP .. "ListTop.WidgetTree.0" .. i .. ".WidgetTree.ItemText"] = text
 end
--- curseur « sans focus » de la ligne 00 : même sens (personnage choisi, liste des sorts active)
-images[#images + 1] = { GetFullName = function() return P .. "ListTop.WidgetTree.00.WidgetTree.ItemCursorNF" end,
-  GetOuter = function() return tree(w({})) end, GetVisibility = function() return state.nf and 3 or 2 end }
 state.desc = "Soigne un allié."
-local descW = { IsValid = function() return true end,
-  GetFullName = function() return P .. "WindowSub.WidgetTree.ItemText" end,
+local descW = w({ GetFullName = function() return P .. "WindowSub.WidgetTree.ItemText" end,
   GetText = function() return { ToString = function() return state.desc end } end,
-  SetText = function(_, t) state.desc = t.text end }
+  SetText = function(_, t) state.desc = t.text end })
+if MODE == "fast" then   -- propriétés directes des widgets (ce que le vrai jeu expose)
+  menu.ListTop, menu.ListMagicSkill, menu.WindowSub = topList, list, w({ ItemText = descW })
+end
 FText = function(s) return { text = s } end
+StaticFindObject = function(path) return byPath[path] end
 FindAllOf = function(c)
-  if c == "Image" then return images elseif c == "GopTextBlock" then return texts
-  elseif c == "WB_FieldMagic_Root_C" then return { menu } elseif c == "NicolaRichTextBlock" then return { descW } else return {} end
+  if c == "Image" then calls.Image = calls.Image + 1; return images
+  elseif c == "GopTextBlock" then calls.GopTextBlock = calls.GopTextBlock + 1; return texts
+  elseif c == "WB_FieldMagic_Root_C" then calls.Root = calls.Root + 1; return { menu }
+  elseif c == "NicolaRichTextBlock" then calls.NicolaRichTextBlock = calls.NicolaRichTextBlock + 1; return { descW }
+  elseif c == "Widget" then calls.Widget = calls.Widget + 1; return {}
+  else return {} end
 end
 FindFirstOf = function() return { IsValid = function() return true end, IsInputKeyDown = function() return state.down end } end
 FName = function(s) return s end; ExecuteInGameThread = function(f) f() end
@@ -77,7 +99,7 @@ state.menu = false; run(6); state.menu = true; state.topCursor = 0; state.allTop
 before = file(); state.cursor = "00"; press()
 check("curseurs multiples : personnage refusé, rien d'écrit", file() == before)
 local lf = io.open("dq3_mod.log"); local lt = lf and lf:read("*a") or ""; if lf then lf:close() end
-check("dq3_mod.log écrit (détection ambiguë signalée)", lt:find("ambiguë", 1, true) ~= nil and lt:find("DIAGNOSTIC", 1, true) ~= nil)
+check("dq3_mod.log écrit (détection ambiguë signalée)", lt:find("ambiguë", 1, true) ~= nil)
 -- curseur sans focus (liste des sorts active) : le personnage reste détecté
 state.allTop = false; state.menu = false; run(6); state.menu = true; state.topCursor = 0; state.nf = true; run(6)
 state.cursor = "00"; press()
@@ -132,4 +154,17 @@ state.menu = true; state.desc = "Sans FText."; FText = nil; run(10)
 check("FText indisponible : description intacte, pas de plantage", state.desc == "Sans FText.")
 local lf2 = io.open("dq3_mod.log"); local lt2 = lf2:read("*a"); lf2:close()
 check("FText indisponible : signalé dans dq3_mod.log", lt2:find("FText indisponible", 1, true) ~= nil and not lt2:find("Erreur :", 1, true))
+-- ===== mode et performances =====
+local lg = io.open("dq3_mod.log"); local logtext = lg:read("*a"); lg:close()
+if MODE == "fast" then
+  check("mode rapide actif", logtext:find("Mode rapide actif", 1, true) ~= nil)
+  check("mode rapide : aucune recherche de tous les textes / images / descriptions", calls.GopTextBlock == 0 and calls.Image == 0 and calls.NicolaRichTextBlock == 0)
+  local before = calls.Root
+  state.menu = true; run(200)
+  check("mode rapide : menu ouvert pendant 200 passages = aucune recherche du tout", calls.Root == before and calls.GopTextBlock == 0 and calls.Image == 0)
+else
+  check("repli : mode rapide indisponible signalé dans le journal", logtext:find("repli sur la recherche complète", 1, true) ~= nil)
+  check("repli : fonctionne avec la recherche complète", calls.GopTextBlock > 0 and calls.Image > 0)
+end
+check("aucun diagnostic automatique (FindAllOf Widget jamais appelé)", calls.Widget == 0)
 os.exit(fails == 0 and 0 or 1)

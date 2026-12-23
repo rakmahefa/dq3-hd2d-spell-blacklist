@@ -63,6 +63,10 @@ Par défaut, le script d'origine est **enveloppé** (`ai-patch/wrapper.lua`, mod
 
 `bash tests/run_all.sh` (Lua 5.1, Node 22, python3 + `cryptography`, repak) : enveloppe et mode décompilation, simulation du mod UE4SS, lecteur/écrivain de paks (validés par repak), page web avec un faux jeu. La CI (`.github/workflows/ci.yml`) lance ces tests, produit les artefacts `DQ3Blacklist-mod.zip` et `site`, et déploie la page. Régénérer le modèle : `python3 tools/build_template.py` (la CI vérifie qu'il est à jour).
 
+## Performances
+
+Le mod mémorise les widgets du menu des sorts à l'ouverture (mode rapide, indiqué dans `dq3_mod.log` : « Mode rapide actif »). S'il ne peut pas, il se replie sur une recherche complète nettement plus lente (message « repli sur la recherche complète »). Le journal `dq3_mod.log` est remis à zéro au-delà de 200 Ko.
+
 ## Limites connues
 
 - Le nom utilisé côté combat (`GetPartyMemberName`) est à valider en jeu (voir ci-dessus) ; la détection du personnage dans le menu (liste du haut) est validée ; `F9` écrit un diagnostic dans `UE4SS.log`. Si elle échoue, `Y` n'écrit rien.

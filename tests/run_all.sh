@@ -5,7 +5,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
 REPAK="${REPAK:-$(command -v repak)}"; W="$(mktemp -d)"
 step() { echo; echo "=== $1"; }
 step "Lua : enveloppe et mode décompilation"; bash tests/run_ai_tests.sh
-step "Lua : mod UE4SS (simulation)"; (mkdir -p "$W/mod" && cd "$W/mod" && lua5.1 "$ROOT/tests/mod_test.lua" "$ROOT")
+step "Lua : mod UE4SS (simulation, mode rapide)"; (mkdir -p "$W/mod" && cd "$W/mod" && lua5.1 "$ROOT/tests/mod_test.lua" "$ROOT" fast)
+step "Lua : mod UE4SS (simulation, repli sur la recherche complète)"; (mkdir -p "$W/mod2" && cd "$W/mod2" && lua5.1 "$ROOT/tests/mod_test.lua" "$ROOT" slow)
 step "Lua : syntaxe"; for f in mod/main.lua ai-patch/core.lua ai-patch/wrapper.lua; do luac5.1 -p "$f"; echo "ok   $f"; done
 step "Modèle compilé à jour"; python3 tools/build_template.py >/dev/null; git diff --exit-code -- ai-patch/wrapper.luac >/dev/null && echo "ok   wrapper.luac correspond aux sources"
 step "Pak : lecteur et écrivain"; python3 tests/make_fixtures.py "$W/fx" "$REPAK" >/dev/null; node tests/pak_test.js "$W/fx" "$REPAK"
